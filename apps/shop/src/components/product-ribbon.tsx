@@ -1,15 +1,19 @@
-import type { Product } from "@shopflow/api-client";
-import { useEffect, useRef, useState } from "react";
+import type { Category, Product } from "@shopflow/api-client";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { formatCurrency } from "@/lib/format";
 import { prefersStill } from "@/lib/motion";
 import { photoUrl } from "@/lib/photo";
+import { axis, TUNNEL_START, windTunnel, WORLD_DEPTH } from "@/lib/ribbon-tunnel";
 import { worldOf } from "@/lib/worlds";
 
 const SAMPLES = 700;
 const SEG = 28; // slices along each photo
 const ROWS = 4; // slices across the ribbon
+const DIVE = 0.17; // share of the scroll spent falling through the loop
+const WORD_DEPTH = 3; // how far inside its category each name hangs
+const RIM = 3.4; // size of the disc of colour at the mouth of the next category
 
 /** The path the ribbon takes: in from the left, once around a loop, out to the right. */
 function path(s: number, out: THREE.Vector3) {
@@ -61,17 +65,19 @@ function measurePath() {
 }
 
 const vertexShader = /* glsl */ `
-  varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+  varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vDepth;
   void main() {
     vUv = uv;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vN = normalize(normalMatrix * normal);
     vV = normalize(-mv.xyz);
+    vDepth = -mv.z;
     gl_Position = projectionMatrix * mv;
   }`;
 const fragmentShader = /* glsl */ `
   uniform sampler2D map; uniform vec3 back; uniform float ready; uniform float lit;
-  varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+  uniform float fade; uniform float haze;
+  varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vDepth;
   void main() {
     vec3 n = normalize(vN);
     float side = dot(n, vV);
@@ -82,7 +88,9 @@ const fragmentShader = /* glsl */ `
     float shade = mix(0.62, 1.0, smoothstep(0.0, 0.75, facingAmount));
     vec3 h = normalize(vV + normalize(vec3(-0.35, 0.8, 0.6)));
     float gloss = pow(abs(dot(n, h)), 42.0) * (front ? 0.16 : 0.28);
-    gl_FragColor = vec4(base * shade + gloss + lit * 0.08, 1.0);
+    float alpha = fade * (1.0 - haze * smoothstep(7.0, 17.0, vDepth));
+    if (alpha < 0.004) discard;
+    gl_FragColor = vec4((base * shade + gloss + lit * 0.08) * alpha, alpha);
   }`;
 
 interface Panel {
@@ -91,7 +99,20 @@ interface Panel {
   slot: number;
 }
 
-export default function ProductRibbon({ products }: { products: Product[] }) {
+interface ProductRibbonProps {
+  products: Product[];
+  /** Set all three to let scrolling fly the viewer through the loop and down the coil. */
+  track?: RefObject<HTMLElement | null>;
+  categories?: Category[];
+  catalogue?: Product[];
+  onUnsupported?: () => void;
+}
+
+export default function ProductRibbon({ products, track, categories, catalogue, onUnsupported }: ProductRibbonProps) {
+  const backdrop = useRef<HTMLDivElement>(null);
+  const words = useRef<(HTMLAnchorElement | null)[]>([]);
+  const unsupported = useRef(onUnsupported);
+  unsupported.current = onUnsupported;
   const host = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<Product | null>(null);
@@ -106,7 +127,8 @@ export default function ProductRibbon({ products }: { products: Product[] }) {
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
     } catch {
-      return; // No WebGL: the headline and buttons stand on their own.
+      unsupported.current?.(); // No WebGL: the headline and buttons stand on their own.
+      return;
     }
     const still = prefersStill();
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
@@ -159,7 +181,11 @@ export default function ProductRibbon({ products }: { products: Product[] }) {
           back: { value: new THREE.Color().setStyle(worldOf(product.category).bg, THREE.LinearSRGBColorSpace) },
           ready: { value: 0 },
           lit: { value: 0 },
+          fade: { value: 1 },
+          haze: { value: 0 },
         },
+        transparent: true,
+        premultipliedAlpha: true,
       });
       materials.push(material);
       const mesh = new THREE.Mesh(geometry, material);
@@ -168,22 +194,42 @@ export default function ProductRibbon({ products }: { products: Product[] }) {
       return { product, mesh, slot };
     });
 
+    // The coil waiting behind the loop.
+    const worlds = still || !track ? [] : (categories ?? []);
+    const squeeze = THREE.MathUtils.clamp(el.clientWidth / el.clientHeight, 0.62, 1.3);
+    const coil = windTunnel(worlds, catalogue ?? [], squeeze).map(({ product, geometry, z }, i) => {
+      const material = panels[0].mesh.material.clone();
+      material.uniforms.map.value = blank;
+      material.uniforms.back.value = new THREE.Color().setStyle(worldOf(product.category).fg, THREE.LinearSRGBColorSpace);
+      material.uniforms.haze.value = 1;
+      materials.push(material);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.visible = false;
+      mesh.renderOrder = -i - 1; // farthest first, so the haze blends properly
+      scene.add(mesh);
+      return { product, mesh, z, slot: 1000 + i };
+    });
+
     let disposed = false;
     const loading = new Set<number>();
-    panels.forEach(({ product }) => {
+    const load = (product: Product) => {
       if (loading.has(product.id)) return;
       loading.add(product.id);
       loader.load(photoUrl(product.imageUrl, 448, 400), (texture) => {
         if (disposed) return texture.dispose();
         texture.colorSpace = THREE.NoColorSpace;
         texture.anisotropy = 4;
+        renderer.initTexture(texture);
         textures.set(product.id, texture);
-        panels.forEach((p) => {
+        for (const p of [...panels, ...coil]) {
           if (p.product.id === product.id) p.mesh.material.uniforms.map.value = texture;
-        });
+        }
         if (still) draw(0);
       });
-    });
+    };
+    panels.forEach((p) => load(p.product));
+    // Fetch the coil's photos while the visitor is still at the top, not mid-flight.
+    const early = setTimeout(() => coil.forEach((p) => load(p.product)), 1500);
 
     // Pointer, drag and scroll all feed one velocity.
     let flow = 0;
@@ -236,12 +282,113 @@ export default function ProductRibbon({ products }: { products: Product[] }) {
       }
     };
 
+    let progress = 0;
+    let restZ = 12.6;
+    let inside = -2;
+    let dived = -1;
+    const centre = { x: 0, y: 0 };
+    const spot = new THREE.Vector3();
+    const root = document.documentElement;
+    const clearNav = () => {
+      root.style.removeProperty("--nav-bg");
+      root.style.removeProperty("--nav-fg");
+    };
+
+    /** Scroll position to camera: through the loop first, then down the coil. */
+    const ride = (delta: number) => {
+      const box = track!.current!.getBoundingClientRect();
+      const goal = THREE.MathUtils.clamp(-box.top / Math.max(1, box.height - innerHeight), 0, 1);
+      progress += (goal - progress) * Math.min(1, delta * 7);
+      if (Math.abs(goal - progress) < 0.0002) progress = goal;
+
+      const dive = THREE.MathUtils.smoothstep(progress, 0, DIVE);
+      const travel = THREE.MathUtils.clamp((progress - DIVE) / (1 - DIVE), 0, 1);
+      const entry = TUNNEL_START + 3.5;
+      const end = TUNNEL_START - worlds.length * WORLD_DEPTH + 5.5;
+      const z = travel > 0 ? THREE.MathUtils.lerp(entry, end, travel) : THREE.MathUtils.lerp(restZ, entry, dive ** 1.35);
+
+      // The lens widens as you fall in, so the loop rushes outwards past you.
+      camera.fov = THREE.MathUtils.lerp(32, 82, dive);
+      camera.updateProjectionMatrix();
+      axis(z, centre);
+      camera.position.set(centre.x, centre.y, z);
+      axis(z - 5, centre);
+      camera.up.set(Math.sin(travel * 5.5) * 0.55, 1, 0);
+      camera.lookAt(centre.x, centre.y, z - 5);
+
+      camera.updateMatrixWorld();
+
+      group.scale.setScalar(1 + dive * 1.5);
+      const heroFade = 1 - THREE.MathUtils.smoothstep(dive, 0.62, 0.9);
+      group.visible = heroFade > 0.01;
+      for (const p of panels) p.mesh.material.uniforms.fade.value = heroFade;
+      for (const p of coil) {
+        const depth = z - p.z;
+        p.mesh.visible = dive > 0.02 && depth > -2.5 && depth < 19;
+        if (!p.mesh.visible) continue;
+        load(p.product);
+        const u = p.mesh.material.uniforms;
+        u.fade.value = THREE.MathUtils.smoothstep(dive, 0.1, 0.8);
+        u.ready.value += ((u.map.value !== blank ? 1 : 0) - u.ready.value) * 0.09;
+        u.lit.value += ((p.slot === hoverSlot ? 1 : 0) - u.lit.value) * 0.15;
+      }
+
+      const { clientWidth: w, clientHeight: h } = el;
+      const focal = h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+
+      // The next category shows as a disc of its colour at the far end, until it swallows the screen.
+      const depthIn = TUNNEL_START - z;
+      const now = Math.min(worlds.length - 1, Math.floor(depthIn / WORLD_DEPTH));
+      const next = worlds[now + 1];
+      if (backdrop.current) {
+        const here = now < 0 ? "var(--ground)" : worldOf(worlds[now].name).bg;
+        const gap = (now + 1) * WORLD_DEPTH - depthIn;
+        const reach = ((RIM * focal) / Math.max(0.05, gap)) * THREE.MathUtils.smoothstep(now < 0 ? dive : 1 - gap / WORLD_DEPTH, 0.05, 0.75);
+        backdrop.current.style.background = next && dive > 0.02
+          ? `radial-gradient(circle at 50% 50%, ${worldOf(next.name).bg} ${reach.toFixed(1)}px, ${here} ${(reach + 1.5).toFixed(1)}px)`
+          : here;
+      }
+      if (now !== inside || (now >= 0 && box.bottom < 64)) {
+        inside = now;
+        if (now < 0 || box.bottom < 64) clearNav();
+        else {
+          root.style.setProperty("--nav-bg", worldOf(worlds[now].name).bg);
+          root.style.setProperty("--nav-fg", worldOf(worlds[now].name).fg);
+        }
+      }
+
+      const biggest = Math.min(w * 0.17, h * 0.3);
+      worlds.forEach((world, i) => {
+        const word = words.current[i];
+        if (!word) return;
+        const gap = i * WORLD_DEPTH + WORD_DEPTH - depthIn;
+        const show = Math.min(THREE.MathUtils.smoothstep(gap, 1.1, 2.1), 1 - THREE.MathUtils.smoothstep(gap, 7.5, 9.5));
+        const alpha = dive < 0.5 ? 0 : show;
+        word.style.pointerEvents = alpha > 0.4 ? "auto" : "none";
+        if (alpha <= 0.01) {
+          word.style.opacity = "0";
+          return;
+        }
+        // Ten letters across the coil's mouth at arm's length; shorter names run larger.
+        const size = Math.min(biggest, (w * 1.1) / world.name.length) * (3.4 / Math.max(0.6, gap));
+        word.style.opacity = alpha.toFixed(3);
+        axis(TUNNEL_START - i * WORLD_DEPTH - WORD_DEPTH, centre);
+        spot.set(centre.x, centre.y, TUNNEL_START - i * WORLD_DEPTH - WORD_DEPTH).project(camera);
+        word.style.transform = `translate(${((spot.x * w) / 2).toFixed(1)}px, ${((-spot.y * h) / 2).toFixed(1)}px) translate(-50%,-50%) scale(${(size / 100).toFixed(4)})`;
+        word.style.fontStretch = `${THREE.MathUtils.clamp(150 - gap * 11, 60, 125).toFixed(1)}%`;
+      });
+      // Setting a root variable restyles the whole page, so only while it is really changing.
+      if (dive !== dived) root.style.setProperty("--dive", dive.toFixed(4));
+      dived = dive;
+    };
+
     const raycaster = new THREE.Raycaster();
     const pick = () => {
       raycaster.setFromCamera(pointer, camera);
       panels.forEach((panel) => (panel.mesh.geometry.boundingSphere = null));
-      const hit = raycaster.intersectObjects(group.children, false)[0];
-      return hit ? { panel: panels.find((q) => q.mesh === hit.object)!, point: hit.point } : null;
+      const targets = [...(group.visible ? panels : []), ...coil.filter((q) => q.mesh.visible)];
+      const hit = raycaster.intersectObjects(targets.map((q) => q.mesh), false)[0];
+      return hit ? { panel: targets.find((q) => q.mesh === hit.object)!, point: hit.point } : null;
     };
 
     let last = 0;
@@ -252,7 +399,8 @@ export default function ProductRibbon({ products }: { products: Product[] }) {
       velocity += (rest - velocity) * Math.min(1, delta * (dragging ? 9 : 1.7));
       flow += velocity * delta;
       wave.lerp(waveGoal, Math.min(1, delta * 9));
-      write(time);
+      if (worlds.length > 0 && track?.current) ride(delta);
+      if (group.visible) write(time);
       group.rotation.y += ((pointer.x > 1 ? 0 : pointer.x) * 0.07 - group.rotation.y) * Math.min(1, delta * 3);
       group.rotation.x += ((pointer.y > 1 ? 0 : -pointer.y) * 0.05 - group.rotation.x) * Math.min(1, delta * 3);
       renderer.render(scene, camera);
@@ -290,7 +438,8 @@ export default function ProductRibbon({ products }: { products: Product[] }) {
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       // Phones see the loop itself; wide screens see the ribbon come and go.
-      camera.position.z = camera.aspect < 0.8 ? 15.5 : camera.aspect < 1.2 ? 14 : 12.6;
+      restZ = camera.aspect < 0.8 ? 15.5 : camera.aspect < 1.2 ? 14 : 12.6;
+      camera.position.z = restZ;
       camera.updateProjectionMatrix();
       if (still) draw(0);
     };
@@ -370,26 +519,60 @@ export default function ProductRibbon({ products }: { products: Product[] }) {
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
       window.removeEventListener("scroll", onScroll);
-      panels.forEach((q) => q.mesh.geometry.dispose());
+      clearTimeout(early);
+      clearNav();
+      root.style.removeProperty("--dive");
+      [...panels, ...coil].forEach((q) => q.mesh.geometry.dispose());
       materials.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
       blank.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [products]);
+  }, [products, categories, catalogue, track]);
+
+  /** Reaching a name by keyboard flies there. */
+  const flyTo = (i: number) => {
+    const el = track?.current;
+    if (!el || !categories) return;
+    const start = TUNNEL_START + 3.5;
+    const end = TUNNEL_START - categories.length * WORLD_DEPTH + 5.5;
+    const z = TUNNEL_START - i * WORLD_DEPTH - WORD_DEPTH + 3.6;
+    const travel = Math.max(0, Math.min(1, (z - start) / (end - start)));
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({ top: top + (DIVE + travel * (1 - DIVE)) * (el.offsetHeight - innerHeight), behavior: "instant" });
+  };
 
   return (
-    <div className="absolute inset-0" aria-hidden>
-      <div ref={host} className="absolute inset-0 cursor-grab touch-pan-y select-none active:cursor-grabbing" />
-      <div ref={label} className="pointer-events-none absolute left-0 top-0 z-10">
-        {hovered && (
-          <p className="ribbon ribbon-ink ribbon-tag translate-x-5 translate-y-5 whitespace-nowrap text-base">
-            {hovered.name}
-            <span className="font-medium">{formatCurrency(hovered.price)}</span>
-          </p>
-        )}
+    <>
+      <div ref={backdrop} aria-hidden className="absolute inset-0 -z-10" />
+      <div className="absolute inset-0" aria-hidden>
+        <div ref={host} className="absolute inset-0 cursor-grab touch-pan-y select-none active:cursor-grabbing" />
+        <div ref={label} className="pointer-events-none absolute left-0 top-0 z-10">
+          {hovered && (
+            <p className="ribbon ribbon-ink ribbon-tag translate-x-5 translate-y-5 whitespace-nowrap text-base">
+              {hovered.name}
+              <span className="font-medium">{formatCurrency(hovered.price)}</span>
+            </p>
+          )}
+        </div>
       </div>
-    </div>
+      {track && categories && (
+        <nav aria-label="Categories">
+          {categories.map((c, i) => (
+            <Link
+              key={c.id}
+              ref={(node: HTMLAnchorElement | null) => { words.current[i] = node; }}
+              href={`/products?category=${c.slug}`}
+              onFocus={(e) => e.currentTarget.matches(":focus-visible") && flyTo(i)}
+              className="ribbon absolute left-1/2 top-1/2 whitespace-nowrap font-display text-[100px] font-black! leading-none tracking-tight opacity-0 [--notch:.35em]! [padding:.16em_.7em_.2em_.35em]! [transition:none]!"
+              style={{ background: worldOf(c.name).bg, color: worldOf(c.name).fg, outlineColor: worldOf(c.name).fg }}
+            >
+              {c.name}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </>
   );
 }

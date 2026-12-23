@@ -3,7 +3,7 @@ import {
 } from "@shopflow/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { Heart, Minus, Plus, Star } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { Link, useParams } from "wouter";
 import { Layout } from "@/components/layout";
 import { LoadError } from "@/components/load-error";
@@ -15,6 +15,8 @@ import { useSaved } from "@/hooks/use-saved";
 import { discountPercent, formatCurrency } from "@/lib/format";
 import { slugify, worldOf } from "@/lib/worlds";
 import NotFound from "./not-found";
+
+const ClothPhoto = lazy(() => import("@/components/cloth-photo"));
 
 export default function ProductDetail() {
   const id = Number(useParams().id);
@@ -67,35 +69,14 @@ function Detail({ product, related }: { product: Product; related: Product[] }) 
   const discount = discountPercent(product.price, product.originalPrice);
   const isSaved = saved.has(product.id);
 
-  useEffect(() => {
-    // Moving over the photo leans in to that spot.
-    const el = photo.current;
-    if (!el || !matchMedia("(hover: hover)").matches) return;
-    const move = (e: PointerEvent) => {
-      const box = el.getBoundingClientRect();
-      el.style.setProperty("--x", `${((e.clientX - box.left) / box.width) * 100}%`);
-      el.style.setProperty("--y", `${((e.clientY - box.top) / box.height) * 100}%`);
-    };
-    el.addEventListener("pointermove", move);
-    return () => el.removeEventListener("pointermove", move);
-  }, []);
-
   return (
     <Layout title={product.name}>
       <div className="grid md:grid-cols-2">
         <div className="relative md:sticky md:top-16 md:h-[calc(100svh-4rem)]" style={{ background: world.bg }}>
-          <div ref={photo} style={{ viewTransitionName: "product-photo" }} className="h-full overflow-hidden">
-            <Photo
-              key={active}
-              src={images[active]}
-              alt={product.name}
-              category={product.category}
-              unroll={active > 0}
-              priority
-              sizes="(min-width:768px) 50vw, 100vw"
-              className="aspect-square h-full w-full md:aspect-auto"
-              imgClassName="origin-[var(--x,50%)_var(--y,50%)] transition-transform duration-500 md:hover:scale-[1.7]"
-            />
+          <div ref={photo} className="relative aspect-square h-full w-full md:aspect-auto">
+            <Suspense fallback={<div className="absolute inset-[9%]" style={{ viewTransitionName: "product-photo" }}><Photo src={images[active]} alt={product.name} category={product.category} unroll={false} priority className="h-full w-full" /></div>}>
+              <ClothPhoto key={active} src={images[active]} alt={product.name} category={product.category} back={world.fg} />
+            </Suspense>
           </div>
           {images.length > 1 && (
             <div className="absolute bottom-0 left-0 flex">
@@ -135,7 +116,7 @@ function Detail({ product, related }: { product: Product; related: Product[] }) 
               <output className="w-8 text-center font-bold tabular-nums">{quantity}</output>
               <button type="button" className="icon-btn h-full w-12 disabled:opacity-40" aria-label="One more" disabled={quantity >= product.stockCount} onClick={() => setQuantity(quantity + 1)}><Plus size={19} /></button>
             </div>
-            <button type="button" className="ribbon min-h-14 flex-1 text-lg sm:flex-none sm:px-12" disabled={!product.inStock || isPending} onClick={() => add(product, quantity, photo.current)}>
+            <button type="button" className="ribbon min-h-14 flex-1 whitespace-nowrap text-lg sm:flex-none sm:px-12" disabled={!product.inStock || isPending} onClick={() => add(product, quantity, photo.current)}>
               {!product.inStock ? "Sold out" : isPending ? "Adding" : "Add to bag"}
             </button>
             <button type="button" className="icon-btn h-14 w-14" aria-pressed={isSaved} aria-label={isSaved ? "Remove from saved" : "Save for later"} onClick={() => saved.toggle(product.id)}>

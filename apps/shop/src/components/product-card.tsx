@@ -1,6 +1,6 @@
 import type { Product } from "@shopflow/api-client";
 import { Plus } from "lucide-react";
-import { useRef } from "react";
+import { useRef, type CSSProperties } from "react";
 import { Link } from "wouter";
 import { useAddToBag } from "@/hooks/use-add-to-bag";
 import { discountPercent, formatCurrency } from "@/lib/format";
@@ -32,7 +32,7 @@ export function ProductCard({ product, index = 0, sizes = "(min-width: 1024px) 2
         onPointerEnter={(e) => e.pointerType === "mouse" && ripple(photo.current)}
         className="block"
       >
-        <div ref={photo} className="relative">
+        <div ref={photo} className="pegged relative" style={{ "--loose": 0.7 + (product.id % 4) * 0.2 } as CSSProperties}>
           <Photo
             src={product.imageUrl}
             alt={product.name}

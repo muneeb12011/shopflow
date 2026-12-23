@@ -1,5 +1,5 @@
 import { categoriesTable, db, productsTable } from "@shopflow/db";
-import { asc, count, eq } from "drizzle-orm";
+import { asc, countDistinct, eq } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 
 const router: IRouter = Router();
@@ -11,7 +11,7 @@ router.get("/categories", async (_req, res) => {
       name: categoriesTable.name,
       slug: categoriesTable.slug,
       imageUrl: categoriesTable.imageUrl,
-      productCount: count(productsTable.id),
+      productCount: countDistinct(productsTable.name),
     })
     .from(categoriesTable)
     .leftJoin(productsTable, eq(productsTable.categoryId, categoriesTable.id))

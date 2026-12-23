@@ -14,6 +14,7 @@ export function useAddToBag() {
       {
         onSuccess: (cart) => {
           throwIntoBag(photo);
+          photo?.querySelector("[data-cloth]")?.dispatchEvent(new Event("cloth:drop"));
           queryClient.setQueryData(getGetCartQueryKey(), cart);
         },
         onError: () => notify(`${product.name} didn't make it into your bag. Try again.`),

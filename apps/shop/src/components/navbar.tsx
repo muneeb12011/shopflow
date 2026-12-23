@@ -31,7 +31,7 @@ export function Navbar() {
   }, [menuOpen]);
 
   return (
-    <header className="sticky top-0 z-50 bg-ground">
+    <header className="site-nav sticky top-0 z-50">
       <div className="wrap flex h-16 items-center justify-between gap-4">
         <Link href="/" className="font-display text-2xl font-black tracking-tight transition-[font-stretch] duration-500 [font-stretch:100%] hover:[font-stretch:140%]">
           ShopFlow
@@ -69,7 +69,7 @@ export function Navbar() {
             <span data-bag className="relative block">
               <ShoppingBag size={21} />
               {count > 0 && (
-                <span className="absolute -right-3 -top-3 grid h-5 min-w-5 place-items-center bg-accent px-1 text-xs font-bold tabular-nums text-on-accent">
+                <span className="absolute -right-3 -top-3 grid h-5 min-w-5 place-items-center bg-[var(--nav-fg,var(--accent))] px-1 text-xs font-bold tabular-nums text-on-accent">
                   {count > 99 ? "99+" : count}
                 </span>
               )}

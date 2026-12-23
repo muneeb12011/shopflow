@@ -152,6 +152,14 @@
   .flow-text { display: block; white-space: nowrap; font-family: var(--font-display); font-weight: 900; line-height: 0.95; letter-spacing: -0.015em; }
   .flow-text > span { display: inline-block; will-change: font-stretch; }
 
+  /* Diving into the ribbon parts the headline. --dive runs from 0 to 1. */
+  .hero-up { translate: 0 calc(var(--dive, 0) * -60svh); }
+  .hero-down { translate: 0 calc(var(--dive, 0) * 90svh); }
+  .site-nav { background: var(--nav-bg, var(--ground)); color: var(--nav-fg, var(--ink)); transition: color 0.35s; }
+
+  /* Product photos hang from their top edge and swing with the scroll. */
+  .pegged { transform-origin: 50% 0; transform: perspective(900px) rotateX(calc(var(--sway, 0deg) * var(--loose, 1))); }
+
   /* Pictures unroll the way ribbon does: from one edge, with a little slack. */
   .unroll { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); }
   .unroll img { scale: 1.25; }

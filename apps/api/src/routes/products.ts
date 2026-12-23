@@ -4,9 +4,9 @@ import {
   ListProductsQueryParams,
 } from "@shopflow/api-schema";
 import { categoriesTable, db, productsTable } from "@shopflow/db";
-import { and, asc, count, desc, eq, gte, ilike, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { Router, type IRouter } from "express";
-import { productColumns, toProduct } from "../lib/product-view";
+import { firstCopies, productColumns, toProduct } from "../lib/product-view";
 
 const router: IRouter = Router();
 
@@ -36,6 +36,7 @@ router.get("/products", async (req, res) => {
   const rows = await selectProducts()
     .where(
       and(
+        inArray(productsTable.id, firstCopies()),
         category ? eq(categoriesTable.slug, category) : undefined,
         term
           ? or(
@@ -56,7 +57,7 @@ router.get("/products", async (req, res) => {
 
 router.get("/products/featured", async (_req, res) => {
   const rows = await selectProducts()
-    .where(eq(productsTable.isFeatured, true))
+    .where(and(eq(productsTable.isFeatured, true), inArray(productsTable.id, firstCopies())))
     .orderBy(desc(productsTable.reviewCount))
     .limit(6);
   res.json(rows.map(toProduct));
@@ -70,7 +71,8 @@ router.get("/products/stats", async (_req, res) => {
         featured: sql<number>`count(*) filter (where ${productsTable.isFeatured})`.mapWith(Number),
         avgRating: sql<number>`coalesce(round(avg(${productsTable.rating}), 1), 0)`.mapWith(Number),
       })
-      .from(productsTable),
+      .from(productsTable)
+      .where(inArray(productsTable.id, firstCopies())),
     db.select({ total: count() }).from(categoriesTable),
   ]);
 
@@ -103,7 +105,7 @@ router.get("/products/:id/related", async (req, res) => {
     return;
   }
   const [source] = await db
-    .select({ categoryId: productsTable.categoryId })
+    .select({ categoryId: productsTable.categoryId, name: productsTable.name })
     .from(productsTable)
     .where(eq(productsTable.id, parsed.data.id));
   if (!source) {
@@ -112,7 +114,11 @@ router.get("/products/:id/related", async (req, res) => {
   }
   const rows = await selectProducts()
     .where(
-      and(eq(productsTable.categoryId, source.categoryId), ne(productsTable.id, parsed.data.id)),
+      and(
+        eq(productsTable.categoryId, source.categoryId),
+        ne(productsTable.name, source.name),
+        inArray(productsTable.id, firstCopies()),
+      ),
     )
     .orderBy(desc(productsTable.reviewCount))
     .limit(4);

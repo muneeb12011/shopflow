@@ -1,11 +1,13 @@
 import { useListCategories, useListProducts, type ListProductsSort } from "@shopflow/api-client";
 import { AnimatePresence, motion } from "framer-motion";
 import { Heart, X } from "lucide-react";
+import { useRef } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { Layout } from "@/components/layout";
 import { LoadError } from "@/components/load-error";
 import { FlowText } from "@/components/flow-text";
 import { ProductCard, ProductCardSkeleton } from "@/components/product-card";
+import { useSway } from "@/hooks/use-sway";
 import { useSaved } from "@/hooks/use-saved";
 import { worldOf } from "@/lib/worlds";
 
@@ -24,6 +26,8 @@ export default function Products() {
   const sort = sorts.find((s) => s.value === params.get("sort"))?.value ?? "popular";
   const onlySaved = params.get("saved") === "1";
   const saved = useSaved();
+  const rail = useRef<HTMLDivElement>(null);
+  useSway(rail);
 
   const { data, isLoading, isError, refetch } = useListProducts({ category, search, sort });
   const { data: categories } = useListCategories();
@@ -91,7 +95,7 @@ export default function Products() {
         </div>
       </div>
 
-      <div className="wrap py-10 md:py-14">
+      <div ref={rail} className="wrap py-10 md:py-14">
         {search && (
           <Link href={href({ search: undefined })} className="mb-8 inline-flex min-h-11 items-center gap-2 bg-surface px-4 font-semibold">
             <X size={17} /> Clear “{search}”
