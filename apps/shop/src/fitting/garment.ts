@@ -1,6 +1,8 @@
 import * as THREE from "three";
-import { disposeFabric, makeFabric } from "./fabric";
-import type { Figure, Joint } from "./figure";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { disposeFabric, makeFabric, makeSilk } from "./fabric";
+import { loft, type Figure, type Joint } from "./figure";
+import { Ribbon, type Ground } from "./ribbon";
 import type { Cloth, Cut, Wearable } from "./wardrobe";
 
 interface Shape {
@@ -178,16 +180,73 @@ export interface Fit {
   open: [number, number];
   offset: THREE.Vector3;
   tug: number;
+  /** Buttons done up so far, or how far up the zip is (0 to 1), or how far the belt is tied (0 to 1). */
+  done: number;
+  /** How firmly each hand has hold of a belt end or tie end. */
+  grip: number;
+  /** Tie: 0 not there, 1 draped round the neck, 2 knotted low, 3 pulled up tight. */
+  tie: number;
 }
 
 /** Shoulder to fingertips. */
 const REACH = 0.7;
+/** How far apart the fronts are when the hands start on the buttons. */
+export const CLOSE = 0.18;
+const BELT = 1.075;
+/** Where the belt leaves its loops, as an angle from the front. */
+const LOOPS = 1.2;
 const TIP = SHOULDER - REACH;
 const fine = typeof matchMedia === "undefined" || matchMedia("(min-width: 768px) and (pointer: fine)").matches;
 const TORSO: [number, number] = fine ? [96, 72] : [56, 40];
 const SLEEVE: [number, number] = fine ? [32, 58] : [18, 30];
 
+interface Pin {
+  mesh: THREE.Object3D;
+  sheet: Sheet;
+  c: number;
+  r: number;
+  lift: number;
+  /** Which fastening it is, so it can turn as it is done up. */
+  nth?: number;
+}
+
+/** A four-hole button with a rim, its thread, and its shadowed holes. */
+function makeButton(size: number) {
+  const tint = (g: THREE.BufferGeometry, v: number) => {
+    g.deleteAttribute("uv");
+    const count = g.getAttribute("position").count;
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 3).fill(v), 3));
+    return g.index ? g.toNonIndexed() : g;
+  };
+  const profile = [[0, 0.0016], [0.55, 0.0018], [0.72, 0.0034], [0.9, 0.0036], [1, 0.0022], [1, 0], [0, 0]].map(([x, y]) => new THREE.Vector2(x * size, y));
+  const parts = [tint(new THREE.LatheGeometry(profile, 28).rotateX(Math.PI / 2), 1)];
+  for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    parts.push(tint(new THREE.CircleGeometry(size * 0.12, 10).translate(x * size * 0.24, y * size * 0.24, 0.0022), 0.05));
+  }
+  for (const turn of [1, -1]) parts.push(tint(new THREE.BoxGeometry(size * 0.68, size * 0.1, 0.001).rotateZ((turn * Math.PI) / 4).translate(0, 0, 0.0026), 1.7));
+  const button = mergeGeometries(parts)!;
+  parts.forEach((g) => g.dispose());
+  return button;
+}
+
+/** Gives a lofted shape the texture and colour data the cloth materials expect. */
+function clad(g: THREE.BufferGeometry, scale = 14, shade: (x: number, y: number, z: number) => number = () => 1) {
+  const at = g.getAttribute("position");
+  const uv = new Float32Array(at.count * 2);
+  const color = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) {
+    uv.set([(at.getX(i) + at.getY(i) * 0.6) * scale, at.getY(i) * scale], i * 2);
+    color.fill(shade(at.getX(i), at.getY(i), at.getZ(i)), i * 3, i * 3 + 3);
+  }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  g.setAttribute("color", new THREE.BufferAttribute(color, 3));
+  return g;
+}
+
 const m = new THREE.Matrix4();
+const v = new THREE.Vector3();
+const w = new THREE.Vector3();
+const inverse = new THREE.Matrix4();
 const m2 = new THREE.Matrix4();
 const upper = new THREE.Matrix4();
 const fore = new THREE.Matrix4();
@@ -198,14 +257,23 @@ const b = new THREE.Vector3();
 
 export class Garment {
   group = new THREE.Group();
-  fit: Fit = { on: [1, 1], held: [1, 1], free: [new THREE.Vector3(), new THREE.Vector3()], open: [0, 0], offset: new THREE.Vector3(), tug: 0 };
+  fit: Fit = { on: [1, 1], held: [1, 1], free: [new THREE.Vector3(), new THREE.Vector3()], open: [0, 0], offset: new THREE.Vector3(), tug: 0, done: 99, grip: 0, tie: 0 };
   /** Where it was when it started coming off. */
-  start = { on: [1, 1] as [number, number], open: [0, 0] as [number, number], offset: new THREE.Vector3() };
+  start = { on: [1, 1] as [number, number], open: [0, 0] as [number, number], offset: new THREE.Vector3(), done: 99 };
   /** Worn beneath something: pulled in, and not worth simulating. */
   tucked = 0;
   covered = false;
   /** Height of the first button or zip pull. */
   readonly closing: number;
+  /** What closes the front. Heights are of buttons, top first. */
+  readonly fastening: "zip" | "buttons" | "belt" | "none";
+  readonly buttons: number[] = [];
+  private ribbons: { blade: Ribbon; tail: Ribbon; loop: Ribbon; knot: THREE.Mesh } | null = null;
+  private belt: { ends: [Ribbon, Ribbon]; knot: THREE.Mesh } | null = null;
+  private pull: Pin | null = null;
+  private hung = false;
+  /** Something is worn over it, so a tie lies flat. */
+  pressed = false;
   private hood: THREE.Mesh | null = null;
   private hoodUp = 0;
   private hoodSpeed = 0;
@@ -220,24 +288,39 @@ export class Garment {
   private torso: Sheet;
   private sleeves: { sheet: Sheet; side: 1 | -1; mesh: THREE.Mesh }[] = [];
   private patches: Patch[] = [];
-  private pins: { mesh: THREE.Object3D; sheet: Sheet; c: number; r: number; lift: number }[] = [];
+  private pins: Pin[] = [];
   private fixed: { mesh: THREE.Mesh; joint: Joint }[] = [];
   private materials: THREE.Material[] = [];
   private geometries: THREE.BufferGeometry[] = [];
 
-  constructor(readonly spec: Pick<Wearable, "cut" | "cloth" | "color" | "trim" | "tie">, private figure: Figure) {
+  constructor(readonly spec: Pick<Wearable, "cut" | "cloth" | "color" | "trim" | "tie" | "lining">, private figure: Figure) {
     const shape = (this.shape = shapes[spec.cut]);
     this.overhead = !shape.open;
     this.long = shape.sleeve > 0.5;
     this.closing = lerp(NECK, shape.hem, Math.max(0.3, shape.button));
+    const { cut } = spec;
+    this.fastening = cut === "wrap" ? "belt" : ["bomber", "puffer", "parka", "biker"].includes(cut) ? "zip" : shape.open ? "buttons" : "none";
+    const first = lerp(NECK, shape.hem, shape.button);
+    if (cut === "blazer") this.buttons = [first - 0.012, first - 0.105];
+    if (cut === "coat") this.buttons = [0, 1, 2].map((k) => first - 0.012 - k * 0.11);
+    if (cut === "trucker") this.buttons = [0, 1, 2, 3, 4, 5].map((k) => 1.43 - k * 0.088);
     const cloth = makeFabric(spec.cloth, spec.color, spec.cloth === "windowpane" ? [1, 1] : spec.cloth === "leather" ? [6, 6] : [4, 4]);
     this.materials.push(cloth);
 
     this.torso = this.cutTorso();
     // Inside out, it is darker: that is the lining.
     const lined = cloth.clone();
+    const inside = new THREE.Color(spec.lining ?? spec.color);
+    if (!spec.lining) inside.multiplyScalar(0.42);
+    const shine = spec.lining ? 0.5 : 0.9;
     lined.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.42;");
+      shader.uniforms.inside = { value: inside };
+      shader.uniforms.shine = { value: shine };
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform vec3 inside;\nuniform float shine;")
+        .replace("#include <color_fragment>", "#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb = inside * vColor.rgb;")
+        .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n#ifdef USE_SHEEN\n  if (!gl_FrontFacing) material.sheenColor = vec3(0.0);\n#endif\n  if (!gl_FrontFacing) material.specularColor *= 0.25;")
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n  if (!gl_FrontFacing) roughnessFactor = shine;");
     };
     this.materials.push(lined);
     this.addMesh(this.torso.geometry, lined);
@@ -363,12 +446,13 @@ export class Garment {
       if (quilt && v > 0.1) radius += Math.abs(Math.sin(v * Math.PI * quilt)) ** 0.55 * puffy;
       const cuff = ribbed ? smooth(v, 0.88, 0.92) : 0;
       radius = lerp(radius, 0.031, cuff);
+      if (this.spec.cut === "shirt") radius = lerp(radius, 0.034, smooth(v, 0.84, 0.94));
       for (let c = 0; c <= cols; c++) {
         const t = (c / cols) * Math.PI * 2;
         const i = sheet.id(c, r);
         // Creases gather at the inside of the elbow and stack above the cuff.
         const inner = 0.5 + 0.5 * Math.cos(t);
-        const amount = quilt || sleeve < 0.5 ? 0 : (0.1 + near(v, 0.5, 0.13) * (0.4 + inner) + near(v, 0.88, 0.1) * 0.9 + near(v, 0.12, 0.1) * 0.4) * (1 - cuff) * cap;
+        const amount = this.spec.cut === "shirt" && v > 0.84 ? 0 : quilt || sleeve < 0.5 ? 0 : (0.1 + near(v, 0.5, 0.13) * (0.4 + inner) + near(v, 0.88, 0.1) * 0.9 + near(v, 0.12, 0.1) * 0.4) * (1 - cuff) * cap;
         const fold = crumple(t, y, 0.036, 1.1, side * 2.3 + 5) * amount * 0.0085 * soft;
         creases[i] = quilt || sleeve < 0.5 ? 0 : crumple(t, y, 0.03, 0.8, side + 9) * near(v, 0.5, 0.12) * inner * 0.012 * soft;
         const wide = radius + fold;
@@ -418,6 +502,8 @@ export class Garment {
         if (i < across && j < down) index.push(k, k + across + 1, k + 1, k + 1, k + across + 1, k + across + 2);
       }
     }
+    // Mirrored pieces need turning over, or they sit in their own shadow.
+    if (spots[across * 3] < spots[0]) for (let i = 0; i < index.length; i += 3) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
@@ -445,14 +531,30 @@ export class Garment {
     return rows;
   }
 
-  private button(material: THREE.Material, angle: number, y: number, size = 0.011) {
-    const geometry = new THREE.CylinderGeometry(size, size, 0.005, 20);
-    geometry.rotateX(Math.PI / 2);
+  private button(material: THREE.Material, angle: number, y: number, size = 0.011, nth?: number) {
+    this.pin(makeButton(size), material, { sheet: this.torso, c: this.col(angle, y), r: this.fine(y), lift: 0.007, nth });
+  }
+
+  private pin(geometry: THREE.BufferGeometry, material: THREE.Material, where: Omit<Pin, "mesh">) {
     this.geometries.push(geometry);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = true;
     this.group.add(mesh);
-    this.pins.push({ mesh, sheet: this.torso, c: this.col(angle, y), r: this.fine(y), lift: 0.012 });
+    const pin = { mesh, ...where };
+    this.pins.push(pin);
+    return pin;
+  }
+
+  /** Three small buttons at the back of each cuff. */
+  private cuffs(material: THREE.Material) {
+    for (const { sheet, side } of this.sleeves) {
+      for (let k = 0; k < 3; k++) this.pin(makeButton(0.0065), material, { sheet, c: (side > 0 ? 0.36 : 0.64) * sheet.cols, r: sheet.rows * (0.95 - k * 0.035), lift: 0.001 });
+    }
+  }
+
+  /** A stitched line down the cloth. */
+  private seam(material: THREE.Material, angle: (t: number) => number, top: number, bottom: number, deep = 0.6) {
+    this.sew(material, 2, 30, (s, t) => { const y = lerp(top, bottom, t); return [this.col(angle(t) + (s - 0.5) * 0.024, y), this.fine(y), s === 0.5 ? 0.0022 : 0.0018]; }, (s) => (s === 0.5 ? deep : 0.95));
   }
 
   private hang(joint: Joint, geometry: THREE.BufferGeometry, material: THREE.Material) {
@@ -546,22 +648,33 @@ export class Garment {
     }
 
     if (collar === "lapel") {
-      // Folded back along the front edge, widest at the notch, gone at the button.
-      const wide = cut === "blazer" ? 0.5 : 0.62;
+      // A lapel folded back along the front edge, a collar leaf above it, and the notch between them.
+      const wide = cut === "blazer" ? 0.56 : 0.7;
+      const gorge = cut === "blazer" ? 1.405 : 1.4;
+      const bottom = lerp(NECK, hem, button * 0.93);
+      const at = (side: number, across: number, y: number) => {
+        const edge = this.gap((NECK - y) / (NECK - hem));
+        const c = (across / (Math.PI * 2 - edge * 2)) * this.torso.cols;
+        return side > 0 ? c : this.torso.cols - c;
+      };
+      // Rolls softly at the fold and has a turned, stitched edge.
+      const roll = (s: number, t: number) => 0.004 + 0.005 * (1 - s) ** 3 * (1 - t * 0.6) + 0.007 * (1 - smooth(s, 0.93, 1));
+      const edging = (s: number) => (s > 0.97 ? 0.5 : s > 0.86 && s < 0.92 ? 0.72 : 1);
       for (const side of [1, -1]) {
-        this.sew(cloth, 8, 26, (s, t) => {
-          const y = lerp(1.475, buttonAt, t);
-          const share = (NECK - y) / (NECK - hem);
-          const edge = this.gap(share);
-          const notch = t < 0.3 && t > 0.235 ? 0.6 : 1;
-          const width = wide * Math.sin(Math.min(1, t / 0.32) * Math.PI * 0.5) ** 0.5 * (1 - smooth(t, 0.34, 1) ** 1.2) * notch;
-          const c = ((width * s) / (Math.PI * 2 - edge * 2)) * this.torso.cols;
-          return [side > 0 ? c : this.torso.cols - c, this.fine(y), 0.006 + Math.sin(s * Math.PI) * 0.009 + s * 0.006];
-        }, (s) => (s > 0.9 ? 0.72 : 0.96));
+        this.sew(cloth, 16, 44, (s, t) => {
+          const width = wide * (1 - smooth(t, 0, 1) * 0.35 - t ** 1.5 * 0.65);
+          const y = lerp(gorge - s * 0.012, bottom, t);
+          return [at(side, width * s, y), this.fine(y), roll(s, t) + 0.002];
+        }, (s, t) => (t < 0.02 ? 0.55 : edging(s)));
+        this.sew(cloth, 14, 14, (s, t) => {
+          const width = lerp(0.24, wide * 0.62, t);
+          const y = lerp(1.462 - s * 0.012, gorge + 0.007 + s * 0.012, t);
+          return [at(side, width * s, y), this.fine(y), roll(s, 0) + 0.003];
+        }, (s, t) => (t > 0.96 ? 0.55 : edging(s)));
       }
-      this.foldedCollar(cloth, 0.05, 1.1);
+      this.foldedCollar(cloth, 0.05, 1.05);
     }
-    if (collar === "shirt") this.foldedCollar(contrast, cut === "shirt" ? 0.036 : 0.06, cut === "shirt" ? 0.16 : 0.34);
+    if (collar === "shirt") this.foldedCollar(contrast, cut === "shirt" ? 0.042 : 0.06, cut === "shirt" ? 0.2 : 0.34);
 
     if (cut === "hoodie") this.pocket(cloth, 0, 1.06, 1.35, 0.15, 0.28);
     if (cut === "bomber" || cut === "puffer" || cut === "parka") {
@@ -570,6 +683,12 @@ export class Garment {
         // On one front only, so it opens with it.
         return [s * this.torso.cols * 0.012, this.fine(y), 0.009 + (s === 0.5 ? 0.004 : 0)];
       }, (_, t) => (Math.round(t * 40) % 2 ? 0.7 : 1));
+    }
+    if (this.fastening === "zip") {
+      const steel = new THREE.MeshPhysicalMaterial({ color: "#c9ced6", roughness: 0.25, metalness: 1, vertexColors: true });
+      this.materials.push(steel);
+      const slider = mergeGeometries([new THREE.BoxGeometry(0.012, 0.014, 0.006), new THREE.BoxGeometry(0.007, 0.03, 0.002).translate(0, -0.02, 0.004)])!;
+      this.pull = this.pin(clad(slider), steel, { sheet: this.torso, c: cut === "biker" ? this.col(0.12, buttonAt - 0.05) : this.torso.cols * 0.006, r: 0, lift: 0.014 });
     }
     if (cut === "parka") for (const side of [1, -1]) {
       this.pocket(cloth, side * 0.78, 1.32, 0.55, 0.12);
@@ -583,7 +702,7 @@ export class Garment {
         this.pocket(cloth, side * 0.72, 1.335, 0.56, 0.045);
         this.sew(contrast, 1, 24, (s, t) => { const y = lerp(1.2, 0.97, t); return [this.col(side * (0.95 - t * 0.35) + s * 0.03, y), this.fine(y), 0.004]; });
       }
-      for (let k = 0; k < 6; k++) this.button(hard, 0.05, 1.43 - k * 0.088, 0.009);
+      this.buttons.forEach((y, k) => this.button(hard, 0.05, y, 0.0085, k));
     }
     if (cut === "biker") {
       this.sew(hard, 2, 30, (s, t) => { const y = lerp(buttonAt, hem + 0.01, t); return [this.col(0.12 + (s - 0.5) * 0.07, y), this.fine(y), 0.011]; }, (_, t) => (Math.round(t * 30) % 2 ? 0.6 : 1));
@@ -592,31 +711,58 @@ export class Garment {
     }
     if (cut === "blazer") {
       for (const side of [1, -1]) this.pocket(cloth, side * 0.86, 0.985, 0.62, 0.045);
-      this.button(hard, 0.02, buttonAt - 0.012);
-      this.button(hard, 0.02, buttonAt - 0.105);
-      const square = new THREE.MeshPhysicalMaterial({ color: "#f7f7fb", roughness: 0.9, vertexColors: true, side: THREE.DoubleSide });
+      this.buttons.forEach((y, k) => this.button(hard, 0.02, y, 0.0115, k));
+      this.cuffs(hard);
+      this.seam(cloth, () => Math.PI, 1.46, hem + 0.004);
+      for (const side of [1, -1]) this.seam(cloth, (t) => side * (0.72 - 0.06 * t), 1.24, 1.0, 0.7);
+      // A folded square in a slanted breast pocket.
+      const square = new THREE.MeshPhysicalMaterial({ color: "#f7f7fb", roughness: 0.7, sheen: 0.5, vertexColors: true, side: THREE.DoubleSide });
       this.materials.push(square);
-      this.sew(square, 6, 3, (s, t) => { const y = 1.345 - t * 0.026 + (s === 0.5 ? 0.01 : 0) * (1 - t); return [this.col(0.72 + (s - 0.5) * 0.26, y), this.fine(y), 0.007]; });
+      this.sew(square, 24, 6, (s, t) => {
+        const peak = 0.03 - 0.02 * Math.abs(((s * 3) % 1) - 0.5) * 2 + 0.008 * s;
+        const y = 1.318 + s * 0.01 + peak * (1 - t);
+        return [this.col(0.74 + (s - 0.5) * 0.3, y), this.fine(y), 0.004 + 0.005 * Math.abs(Math.sin(s * Math.PI * 3)) * (1 - t)];
+      }, (s) => 0.78 + 0.22 * Math.abs(Math.sin(s * Math.PI * 3)));
+      this.sew(cloth, 16, 5, (s, t) => {
+        const y = 1.326 + s * 0.01 - t * 0.024;
+        return [this.col(0.74 + (s - 0.5) * 0.4, y), this.fine(y), 0.011 - 0.004 * Math.abs(t - 0.5)];
+      }, (s, t) => (s < 0.05 || s > 0.95 || t < 0.1 || t > 0.9 ? 0.55 : 1));
     }
     if (cut === "coat") {
       for (const side of [1, -1]) this.pocket(cloth, side * 0.86, 0.97, 0.66, 0.055);
-      for (let k = 0; k < 3; k++) this.button(hard, 0.04, buttonAt - 0.012 - k * 0.11, 0.014);
+      this.buttons.forEach((y, k) => this.button(hard, 0.04, y, 0.0145, k));
+      this.cuffs(hard);
+      this.seam(cloth, () => Math.PI, 1.46, hem + 0.004);
     }
     if (cut === "wrap") {
-      const belt = 1.075;
-      this.sew(contrast, 64, 5, (s, t) => [s * this.torso.cols, this.fine(belt + 0.024 - t * 0.048), 0.011 + Math.sin(t * Math.PI) * 0.005], (_, t) => (t < 0.1 || t > 0.9 ? 0.7 : 1));
-      for (const [lean, long] of [[0.16, 0.26], [-0.02, 0.2]]) {
-        this.sew(contrast, 3, 16, (s, t) => { const y = belt - t * long; return [this.col(0.16 + lean * t + (s - 0.5) * 0.24, y), this.fine(y), 0.02 - t * 0.006]; });
-      }
-      this.sew(contrast, 6, 6, (s, t) => { const y = belt + 0.032 - t * 0.064; return [this.col(0.16 + (s - 0.5) * 0.3, y), this.fine(y), 0.016 + Math.sin(s * Math.PI) * Math.sin(t * Math.PI) * 0.018]; });
+      // The belt runs round the back through two loops; the ends are loose until they are tied.
+      const band = (t: number) => (t < 0.05 || t > 0.95 ? 0.6 : (t > 0.12 && t < 0.2) || (t > 0.8 && t < 0.88) ? 0.8 : 1);
+      this.sew(contrast, 60, 14, (s, t) => [this.col(lerp(LOOPS - 0.05, Math.PI * 2 - LOOPS + 0.05, s), BELT), this.fine(BELT + 0.024 - t * 0.048), 0.01 + Math.sin(t * Math.PI) ** 0.5 * 0.005], (_, t) => band(t));
+      for (const side of [1, -1]) this.sew(cloth, 4, 12, (s, t) => { const y = BELT + 0.038 - t * 0.076; return [this.col(side * LOOPS + (s - 0.5) * 0.075, y), this.fine(y), 0.004 + 0.018 * Math.sin(t * Math.PI) ** 0.4]; }, (s) => (s < 0.1 || s > 0.9 ? 0.6 : 1));
+      const width = (along: number) => 0.047 * (along > 0.97 ? 0.94 : 1);
+      const ends: [Ribbon, Ribbon] = [new Ribbon(0.58, 24, width, contrast, 0.006, 0.935), new Ribbon(0.52, 22, width, contrast, 0.006, 0.935)];
+      const shape = loft([[-0.036, 0.001, 0.001], [-0.034, 0.02, 0.009], [-0.012, 0.027, 0.016], [0.012, 0.028, 0.017], [0.034, 0.021, 0.01], [0.036, 0.001, 0.001]], 32, 3);
+      const knot = this.addMesh(clad(shape.rotateZ(-0.22), 14, (x, y) => 0.72 + 0.28 * Math.min(1, Math.abs(Math.sin((x * 0.7 + y * 0.2) * 130)) * 1.6)), contrast);
+      for (const end of ends) this.group.add(end.mesh);
+      this.geometries.push(...ends.map((e) => e.mesh.geometry));
+      this.belt = { ends, knot };
+      this.cuffs(hard);
+      this.seam(cloth, () => Math.PI, 1.46, hem + 0.004);
     }
     if (cut === "shirt" && !tie) for (let k = 0; k < 5; k++) this.button(hard, 0, 1.43 - k * 0.085, 0.006);
     if (tie && cut === "shirt") {
       // Shirts worn under a suit carry the tie.
-      const silk = makeFabric("satin", tie);
+      const silk = makeSilk(tie, tie === "#2c4fa3" ? "stripe" : "dot");
       this.materials.push(silk);
-      const width = (t: number) => (t < 0.09 ? 0.3 - t * 1.2 : 0.17 + t * 0.2);
-      this.sew(silk, 6, 30, (s, t) => { const y = lerp(1.487, 1.05, t); return [this.col((s - 0.5) * width(t), y), this.fine(y), 0.007 + Math.sin(s * Math.PI) * (t < 0.09 ? 0.016 : 0.005)]; });
+      const point = (along: number, from: number, w: number) => (along > from ? (w * (1 - along)) / (1 - from) : w);
+      const blade = new Ribbon(0.43, 28, (t) => point(t, 0.9, 0.034 + 0.05 * Math.min(1, t * 1.25)), silk, 0.005, 0.925);
+      const tail = new Ribbon(0.34, 20, (t) => point(t, 0.93, 0.026 + 0.018 * t), silk, 0.003);
+      const loop = new Ribbon(0.6, 44, () => 0.024, silk, 0.003);
+      const cone = loft([[-0.021, 0.001, 0.001], [-0.02, 0.0145, 0.008], [-0.008, 0.0175, 0.0125], [0.01, 0.023, 0.0145], [0.019, 0.0255, 0.012], [0.022, 0.02, 0.006], [0.0225, 0.001, 0.001]], 36, 2.8);
+      const knot = this.addMesh(clad(cone, 18, (x, y) => (Math.abs(x + y * 0.55 - 0.009) < 0.0022 ? 0.55 : y < -0.017 ? 0.6 : 1)), silk);
+      for (const ribbon of [blade, tail, loop]) this.group.add(ribbon.mesh);
+      this.geometries.push(...[blade, tail, loop].map((x) => x.mesh.geometry));
+      this.ribbons = { blade, tail, loop, knot };
     }
   }
 
@@ -624,6 +770,9 @@ export class Garment {
   private foldedCollar(material: THREE.Material, fall: number, mouth: number) {
     const around = 44;
     const section = 10;
+    // A shirt collar sits close to the neck, so a jacket collar fits over it.
+    const shirt = this.spec.cut === "shirt";
+    const base = shirt ? 0.063 : 0.075;
     const position: number[] = [];
     const index: number[] = [];
     const { ease } = this.shape;
@@ -634,7 +783,7 @@ export class Garment {
       for (let j = 0; j <= section; j++) {
         const t = j / section;
         const up = t < 0.4 ? t / 0.4 : 1 - ((t - 0.4) / 0.6);
-        const out = t < 0.4 ? 0.066 : 0.066 + ((t - 0.4) / 0.6) * (0.036 + ease * 0.7);
+        const out = t < 0.4 ? base : base + ((t - 0.4) / 0.6) * (0.036 * (shirt ? 0.5 : 1) + ease * 0.7);
         const y = NECK - 0.012 + (t < 0.4 ? up * 0.034 : 0.034 - ((t - 0.4) / 0.6) * (fall + point * 0.022)) - front * 0.04;
         position.push(Math.sin(angle) * (out + ease * 0.25), y, Math.cos(angle) * (out + ease * 0.2) + front * 0.012);
         if (i < around && j < section) {
@@ -649,6 +798,172 @@ export class Garment {
     geometry.setIndex(index);
     geometry.computeVertexNormals();
     this.hang("spine", geometry, material);
+  }
+
+  /** How far closed the front is at a height, given what has been done up. */
+  private closed(y: number, share: number) {
+    const { done } = this.fit;
+    if (this.fastening === "zip") return THREE.MathUtils.clamp(done * 1.25 - (1 - share), 0, 0.25) * 4;
+    if (this.fastening === "belt") return Math.min(1, done);
+    const shut = (i: number) => smooth(done - i, 0, 1);
+    const { buttons } = this;
+    let i = 0;
+    while (i < buttons.length - 1 && y < buttons[i + 1]) i++;
+    if (y >= buttons[0] || i === buttons.length - 1) return shut(y >= buttons[0] ? 0 : i);
+    return lerp(shut(i + 1), shut(i), (y - buttons[i + 1]) / (buttons[i] - buttons[i + 1]));
+  }
+
+  /** The cloth as something for a tie or belt to lie on. */
+  private ground: Ground = {
+    lift: (point, by, most = 1) => {
+      v.copy(point).applyMatrix4(inverse);
+      if (v.y > 1.5 || v.y < this.shape.hem + 0.02) return;
+      this.surface(Math.atan2(v.x, v.z), v.y, 0, w);
+      const sunk = by - (point.x - w.x) * q.x - (point.y - w.y) * q.y - (point.z - w.z) * q.z;
+      if (sunk > 0 && sunk < 0.2) point.addScaledVector(q, sunk);
+      // Something worn on top holds it flat.
+      else if (sunk < by - most && sunk > -0.2) point.addScaledVector(q, sunk + most - by);
+    },
+    out: (point, normal) => {
+      v.copy(point).applyMatrix4(inverse);
+      normal.set(v.x * 0.8, 0.02, v.z + 0.02).normalize().transformDirection(m2);
+    },
+  };
+
+  /** The same for the belt, which only needs to stay outside the coat, however far open it is. */
+  private around: Ground = {
+    lift: (point, by) => {
+      v.copy(point).applyMatrix4(inverse);
+      if (v.y < this.shape.hem + 0.02) return;
+      this.surface(Math.atan2(v.x, v.z), v.y, 0, w);
+      w.applyMatrix4(inverse);
+      const far = Math.hypot(v.x, v.z) || 1e-6;
+      const sunk = Math.min(Math.hypot(w.x, w.z) + by - far, 0.03);
+      if (sunk > 0) point.add(w.set(v.x / far, 0, v.z / far).transformDirection(m2).multiplyScalar(sunk));
+    },
+    out: this.ground.out,
+  };
+
+  /** A point on the outside of the body piece, by angle from the front and standing height. The normal is left in q. */
+  private surface(angle: number, y: number, lift: number, out: THREE.Vector3) {
+    return this.spot(this.torso, this.col(angle, y), this.fine(y), this.torso.at, this.torso.geometry.getAttribute("normal").array as Float32Array, lift, out);
+  }
+
+  /** Moves the tie and the belt. */
+  private stepRibbons(dt: number) {
+    if (!this.ribbons && !this.belt) return;
+    this.figure.matrix("spine", m2);
+    inverse.copy(m2).invert();
+    const settled = this.worn > 0.98 && this.fit.offset.lengthSq() < 0.001;
+    const ground = settled ? this.ground : null;
+    const hands = [1, -1].map((side) => {
+      const hand = this.figure.bones[side > 0 ? "handL" : "handR"];
+      return hand.localToWorld(new THREE.Vector3(-side * 0.02, -0.11, 0.02));
+    });
+    const { grip, done } = this.fit;
+    if (this.ribbons) {
+      const { blade, tail, loop, knot } = this.ribbons;
+      const stage = this.fit.tie;
+      const shown = stage > 0.001;
+      blade.mesh.visible = shown;
+      // Pulled up, the band is under the collar and the narrow end is behind the wide one.
+      loop.mesh.visible = shown && stage < 2.8;
+      tail.mesh.visible = shown && stage < 2.95;
+      const formed = smooth(stage, 1.55, 2);
+      knot.visible = shown && formed > 0.01;
+      if (shown) {
+        const high = (1 - smooth(stage, 0, 1)) * 0.75;
+        const tight = smooth(stage, 2, 3);
+        const y = lerp(1.335, 1.458, tight);
+        const centre = this.surface(0, y, 0.013, new THREE.Vector3());
+        const facing = q.clone();
+        const collar = (side: number) => this.surface(side * lerp(0.62, 0.2, tight), lerp(1.452, 1.466, tight), 0.01, new THREE.Vector3()).add(v.set(0, high, 0));
+        const ends = [collar(1), collar(-1)];
+        // Crossing over: the wide end passes in front and round.
+        const cross = smooth(stage, 1, 1.6);
+        const bladeTop = ends[0].clone().lerp(centre, Math.max(cross * 0.8, formed));
+        const tailTop = ends[1].clone().lerp(centre, Math.max(cross * 0.8, formed));
+        if (!this.hung) {
+          blade.drop(bladeTop);
+          tail.drop(tailTop);
+          this.hung = true;
+        }
+        const lead = (hand: THREE.Vector3, from: number, to: number) => (along: number, out: THREE.Vector3) => {
+          if (along < from || along > to) return 0;
+          out.copy(hand);
+          return grip * 0.5;
+        };
+        blade.step(dt, bladeTop.addScaledVector(facing, 0.003), ground, 0.012, grip > 0 ? lead(hands[0], 0.3, 0.42) : undefined, this.pressed ? 0.016 : undefined);
+        tail.step(dt, tailTop, ground, 0.005, formed > 0
+          ? (along, out) => {
+              blade.point(along * tail.length, out).addScaledVector(facing, -0.006);
+              return formed * 0.9;
+            }
+          : grip > 0 ? lead(hands[1], 0.35, 0.5) : undefined);
+        // Round the back of the neck under the collar, and down both sides to the knot.
+        loop.lay((along, out) => {
+          const u = along * 2 - 1;
+          const side = Math.sign(u) || 1;
+          const arc = Math.abs(u);
+          if (arc < 0.62) {
+            const angle = Math.PI - (arc / 0.62) * (Math.PI - 0.62);
+            out.set(side * Math.sin(angle) * 0.078, 1.5 - 0.048 * (arc / 0.62) ** 3, Math.cos(angle) * 0.078 - 0.004).applyMatrix4(m2);
+            out.y += high;
+            const blend = smooth(arc, 0.5, 0.62);
+            if (blend > 0) out.lerp(ends[side > 0 ? 0 : 1], blend);
+          } else {
+            const down = (arc - 0.62) / 0.38;
+            out.copy(ends[side > 0 ? 0 : 1]).lerp(centre, down * formed);
+            if (formed > 0 && settled) this.ground.lift(out, 0.008);
+          }
+        });
+        knot.position.copy(centre).addScaledVector(facing, 0.002);
+        knot.quaternion.setFromRotationMatrix(m2);
+        knot.scale.setScalar(Math.max(0.01, formed) * lerp(1.18, 1, tight));
+      }
+    }
+    if (this.belt) {
+      const { ends, knot } = this.belt;
+      const tied = Math.min(1, done);
+      const middle = this.surface(0.1, BELT, 0.014, new THREE.Vector3());
+      ends.forEach((end, i) => {
+        const side = i === 0 ? 1 : -1;
+        const anchor = this.surface(side * LOOPS, BELT, 0.012, new THREE.Vector3());
+        if (!this.hung) end.drop(anchor);
+        // How much of it goes round to the knot.
+        let round = 0;
+        const last = anchor.clone();
+        for (let k = 1; k <= 6; k++) {
+          const next = this.surface(lerp(side * LOOPS, 0.1, k / 6), BELT, 0.013, w);
+          round += next.distanceTo(last);
+          last.copy(next);
+        }
+        round /= end.length;
+        end.step(dt, anchor, settled && this.fit.open[0] < 0.3 ? this.around : null, 0.012, (along, out) => {
+          if (along <= round && tied > 0) {
+            this.surface(lerp(side * LOOPS, 0.1, along / round), BELT, 0.013 + i * 0.003, out);
+            return tied ** 2;
+          }
+          if (!settled) {
+            // While the coat is being carried and put on, the ends just trail from their loops.
+            out.copy(anchor);
+            out.y -= along * end.length;
+            return 0.3;
+          }
+          if (grip > 0 && along > round * 0.9 && along < round * 1.35) {
+            out.copy(hands[i]);
+            return grip * 0.5;
+          }
+          return 0;
+        });
+      });
+      this.hung = true;
+      const formed = smooth(tied, 0.55, 0.95);
+      knot.visible = formed > 0.01;
+      knot.position.copy(middle);
+      knot.quaternion.setFromRotationMatrix(m2);
+      knot.scale.setScalar(Math.max(0.01, formed));
+    }
   }
 
   /** Finds where each armhole is now, compared with where it belongs. */
@@ -716,6 +1031,7 @@ export class Garment {
       const creases = sleeve ? this.crease[sleeve.side > 0 ? 0 : 1] : null;
       const bend = sleeve ? Math.min(1.5, this.figure.bend(sleeve.side)) : 0;
       const centre = sleeve ? sleeve.side * 0.185 : 0;
+      const waist = flat && this.fastening === "belt" ? Math.min(1, this.fit.done) : 0;
       const { home, local } = sheet;
       for (let i = 0, k = 0; i < sheet.count; i++, k += 3) {
         let x = home[k];
@@ -725,10 +1041,9 @@ export class Garment {
           const t = flat.t[i];
           const left = t < Math.PI;
           const share = flat.share[i];
-          const order = zip ? 1 - share : share;
           const apart = left ? open[0] : open[1];
-          // The two fronts come together first, then the zip or buttons close what is left.
-          const o = (apart > 0.18 ? apart : THREE.MathUtils.clamp((apart / 0.18) * 2 - 1 + order, 0, 1) * 0.18) * (zip ? 0.8 : 0.25 + 0.75 * smooth(share, 0, 0.3));
+          // The two fronts come together first, then the zip, buttons or belt close what is left.
+          const o = (apart > CLOSE ? apart : apart * (1 - this.closed(home[k + 1], share))) * (zip ? 0.8 : 0.25 + 0.75 * smooth(share, 0, 0.3));
           if (o > 0) {
             const turn = 1 - 0.5 * o;
             const s = left ? Math.PI - (Math.PI - t) * turn : Math.PI + (t - Math.PI) * turn;
@@ -739,6 +1054,11 @@ export class Garment {
             x = Math.sign(sin) * Math.abs(sin) ** 0.86 * (flat.rx[i] + away);
             z = Math.sign(cos) * Math.abs(cos) ** 0.92 * (flat.rz[i] + away) + 0.004;
           }
+        }
+        if (waist) {
+          const pinch = 1 - waist * 0.09 * near(y, BELT, 0.045);
+          x *= pinch;
+          z *= pinch;
         }
         if (flat && tug) y -= tug * 0.028 * smooth(flat.share[i], 0.1, 1);
         if (creases && creases[i]) {
@@ -832,7 +1152,7 @@ export class Garment {
 
   /** Remembers how it is being worn, before it comes off. */
   mark() {
-    this.start = { on: [...this.fit.on], open: [...this.fit.open], offset: this.fit.offset.clone() };
+    this.start = { on: [...this.fit.on], open: [...this.fit.open], offset: this.fit.offset.clone(), done: this.fit.done };
   }
 
   /** Middle of the collar, for a hanger. */
@@ -862,7 +1182,11 @@ export class Garment {
   }
 
   step(dt: number) {
-    if (this.covered) return this.settle();
+    if (this.covered) {
+      this.settle();
+      this.stepRibbons(dt);
+      return;
+    }
     const moving = this.worn < 0.999 || this.fit.offset.lengthSq() > 1e-5;
     // Held firmly while it goes on, then let loose.
     this.slack = moving ? 0 : Math.min(1, this.slack + dt * 1.6);
@@ -951,6 +1275,7 @@ export class Garment {
         }
       }
     }
+    this.stepRibbons(dt);
   }
 
   private tie(at: Float32Array, was: Float32Array, goal: Float32Array, i: number, j: number, wi: number, wj: number) {
@@ -1000,11 +1325,24 @@ export class Garment {
       position.needsUpdate = true;
       smoothNormals(patch.geometry);
     }
+    if (this.ribbons || this.belt) {
+      this.figure.matrix("spine", m2);
+      inverse.copy(m2).invert();
+      const { blade, tail, loop } = this.ribbons ?? {};
+      for (const ribbon of [blade, tail, loop, ...(this.belt?.ends ?? [])]) if (ribbon?.mesh.visible) ribbon.publish(this.ground);
+    }
+    if (this.pull) this.pull.r = this.fine(lerp(this.shape.hem + 0.03, lerp(NECK, this.shape.hem, this.shape.button) - 0.03, Math.min(1, this.fit.done)));
     for (const pin of this.pins) {
       const [at, normal] = buffers(pin.sheet);
       this.spot(pin.sheet, pin.c, pin.r, at, normal, pin.lift, p);
       pin.mesh.position.copy(p);
       pin.mesh.lookAt(p.add(q));
+      if (pin.nth !== undefined) {
+        // It is pushed through its hole with a small turn.
+        const going = THREE.MathUtils.clamp(this.fit.done - pin.nth, 0, 1);
+        pin.mesh.rotateZ(going * Math.PI);
+        pin.mesh.scale.setScalar(1 + Math.sin(going * Math.PI) * 0.28);
+      }
     }
     // Collars sit on the neck, or wherever the neck of the garment has got to, and stretch over a head.
     const shift = p.copy(this.shift[0]).add(this.shift[1]).multiplyScalar(0.5).add(this.fit.offset);

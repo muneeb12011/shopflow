@@ -35,7 +35,7 @@ export function DressUp({ products, title }: { products: Product[]; title: strin
 
   useEffect(() => {
     if (!visible || still || clothes.length < 2) return;
-    const timer = setInterval(() => setAt((n) => (n + 1) % clothes.length), 10500);
+    const timer = setInterval(() => setAt((n) => (n + 1) % clothes.length), 12500);
     return () => clearInterval(timer);
   }, [visible, still, clothes.length]);
 

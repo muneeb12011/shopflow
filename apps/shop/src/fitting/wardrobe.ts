@@ -14,6 +14,8 @@ export interface Wearable {
   /** What shows at the neck of an open front. */
   under?: string;
   tie?: string;
+  /** The inside of a jacket or coat. */
+  lining?: string;
   /** The room changes colour with the clothes. */
   room: string;
   ink: string;
@@ -33,12 +35,12 @@ const wardrobe: Record<string, Wearable> = {
   "White Pullover Hoodie": { cut: "hoodie", cloth: "jersey", color: "#f0eeea", trim: "#ffffff", legs: "#7f9bb8", ...red, line: "Goes over your head" },
   "Terracotta Hoodie": { cut: "hoodie", cloth: "jersey", color: "#b5623f", trim: "#1c1413", legs: "#1b191c", ...sky, line: "Hands in the pocket" },
   "Grey Marl Hoodie": { cut: "hoodie", cloth: "jersey", color: "#9aa3a8", trim: "#e6e8ea", legs: "#2a3140", ...sun, line: "Sunday, all week" },
-  "Windowpane Three-Piece Suit": { cut: "blazer", cloth: "windowpane", color: "#34507f", trim: "#1d2c4a", legs: "#34507f", under: "#f5f6fa", tie: "#41213f", ...sun, line: "Say yes to the wedding" },
-  "Midnight Navy Suit": { cut: "blazer", cloth: "suiting", color: "#161b30", trim: "#0c0f1c", legs: "#161b30", under: "#fbfbfd", tie: "#2c4fa3", ...pink, line: "Walks in first" },
-  "Royal Blue Suit Jacket": { cut: "blazer", cloth: "suiting", color: "#2b4390", trim: "#c9a24b", legs: "#20222c", under: "#ffffff", ...sky, line: "Louder than a tie" },
-  "Camel Wrap Coat": { cut: "wrap", cloth: "wool", color: "#ad7c4f", trim: "#a06d3d", legs: "#191719", under: "#191719", ...wine, line: "Tie it and leave" },
-  "Cream Wool Overcoat": { cut: "coat", cloth: "wool", color: "#e4d8c2", trim: "#3b342c", legs: "#191719", under: "#8d8682", ...blue, line: "Main character weather" },
-  "Herringbone Wool Coat": { cut: "coat", cloth: "herringbone", color: "#c4c2be", trim: "#1f1f20", legs: "#232326", under: "#141416", ...red, line: "Borrowed from grandpa" },
+  "Windowpane Three-Piece Suit": { cut: "blazer", cloth: "windowpane", color: "#34507f", trim: "#1d2c4a", legs: "#34507f", under: "#f5f6fa", tie: "#5a1f3d", lining: "#c98a3a", ...sun, line: "Say yes to the wedding" },
+  "Midnight Navy Suit": { cut: "blazer", cloth: "suiting", color: "#161b30", trim: "#0c0f1c", legs: "#161b30", under: "#fbfbfd", tie: "#2c4fa3", lining: "#7d1f3d", ...pink, line: "Walks in first" },
+  "Royal Blue Suit Jacket": { cut: "blazer", cloth: "suiting", color: "#2b4390", trim: "#c9a24b", legs: "#20222c", under: "#ffffff", lining: "#d9c9a8", ...sky, line: "Louder than a tie" },
+  "Camel Wrap Coat": { cut: "wrap", cloth: "wool", color: "#b58c62", trim: "#a87d52", legs: "#191719", under: "#191719", lining: "#5a2a22", ...wine, line: "Tie it and leave" },
+  "Cream Wool Overcoat": { cut: "coat", cloth: "wool", color: "#e4d8c2", trim: "#3b342c", legs: "#191719", under: "#8d8682", lining: "#8a5a34", ...blue, line: "Main character weather" },
+  "Herringbone Wool Coat": { cut: "coat", cloth: "herringbone", color: "#c4c2be", trim: "#1f1f20", legs: "#232326", under: "#141416", lining: "#8f1d2a", ...red, line: "Borrowed from grandpa" },
   "Cloud Puffer Jacket": { cut: "puffer", cloth: "nylon", color: "#ddd8cd", trim: "#c9c3b6", legs: "#33476b", ...green, line: "Wear the duvet" },
   "Black Quilted Jacket": { cut: "puffer", cloth: "nylon", color: "#1e2023", trim: "#3a3d42", legs: "#8c98a5", ...pink, line: "Light as nothing" },
   "Olive Hooded Parka": { cut: "parka", cloth: "canvas", color: "#4c4a2f", trim: "#2f2e1d", legs: "#25262a", under: "#dcd8cc", ...sun, line: "Let it rain" },

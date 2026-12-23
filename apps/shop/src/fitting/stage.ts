@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { gesture, routineFor } from "./dressing";
+import { gesture, routineFor, type Kind } from "./dressing";
 import { Figure, poses, type Hands, type Pose } from "./figure";
 import { Garment, Trousers } from "./garment";
 import type { Wearable } from "./wardrobe";
@@ -13,7 +13,7 @@ interface Change {
   garment: Garment;
   /** Seconds since it began. */
   t: number;
-  kind: "on" | "off";
+  kind: Kind;
   layer: "base" | "top";
 }
 
@@ -177,11 +177,16 @@ export class Stage {
     const spec = look.under ? { cut: look.tie ? ("shirt" as const) : ("base" as const), cloth: look.tie ? ("suiting" as const) : ("jersey" as const), color: look.under, trim: look.under, tie: look.tie } : null;
     const same = this.base && spec && this.base.spec.color === spec.color && this.base.spec.tie === spec.tie && this.base.worn > 0.99;
     if (this.top) this.queue.push({ garment: this.top, kind: "off", layer: "top" });
-    if (this.base && !same) this.queue.push({ garment: this.base, kind: "off", layer: "base" });
+    if (this.base && !same) {
+      if (this.base.fit.tie > 0) this.queue.push({ garment: this.base, kind: "untie", layer: "base" });
+      this.queue.push({ garment: this.base, kind: "off", layer: "base" });
+    }
+    if (same && this.base && this.base.spec.tie) this.base.fit.tie = 3;
     if (spec && !same) {
       const under = this.make(spec);
       under.tucked = 1;
       this.queue.push({ garment: under, kind: "on", layer: "base" });
+      if (spec.tie) this.queue.push({ garment: under, kind: "tie", layer: "base" });
     }
     this.queue.push({ garment: this.make(look), kind: "on", layer: "top" });
 
@@ -190,7 +195,8 @@ export class Stage {
       if (kind === "off") {
         garment.dispose();
         this[layer] = null;
-      } else this[layer] = garment;
+      } else if (kind === "on") this[layer] = garment;
+      else garment.fit.tie = kind === "tie" ? 3 : 0;
     }
     this.queue = [];
     this.trousers.material.color.copy(this.legs);
@@ -205,7 +211,7 @@ export class Stage {
   }
 
   private dressed() {
-    return [this.base, this.top, ...this.changes.map((c) => c.garment)].filter((g): g is Garment => g !== null);
+    return [...new Set([this.base, this.top, ...this.changes.map((c) => c.garment)])].filter((g): g is Garment => g !== null);
   }
 
   /** Nobody sees an arm in a sleeve, or a shirt under a coat, so those are not drawn or simulated in full. */
@@ -215,6 +221,7 @@ export class Stage {
     const over = top ?? this.changes.find((c) => c.layer === "top")?.garment;
     this.base?.under(over && !over.overhead ? over.fit : null);
     if (this.base) this.base.covered = !!top || this.changes.some((c) => c.layer === "top" && c.kind === "on" && c.t > 0.3);
+    if (this.base) this.base.pressed = !!top || this.changes.some((c) => c.layer === "top" && c.kind === "on" && c.t > 2);
   }
 
   perform(kind: Move) {
@@ -359,12 +366,13 @@ export class Stage {
     }
 
     // One thing at a time, though the next may start while the last is still flying off.
-    const busy = this.changes.some((c) => c.kind === "on" || c.t < routineFor(c.garment, c.kind).length * 0.82);
+    const busy = this.changes.some((c) => c.kind !== "off" || c.t < routineFor(c.garment, c.kind).length(c.garment) * (c.kind === "off" ? 0.82 : 1));
     if (this.queue.length > 0 && !busy && !this.waiting.has(this.queue[0].garment)) {
       const next = this.queue.shift()!;
       if (next.kind === "off") {
         next.garment.mark();
         next.garment.covered = false;
+        next.garment.fit.tie = 0;
         this[next.layer] = null;
       }
       this.changes.push({ ...next, t: 0 });
@@ -379,14 +387,15 @@ export class Stage {
       const { garment, kind, layer } = change;
       const routine = routineFor(garment, kind);
       // Underneath is quick; the thing you came for takes its time.
-      change.t += delta * (layer === "base" ? 1.6 : 1);
-      const act = routine.play(Math.min(change.t, routine.length), garment);
-      if (kind === "on" || change.t < routine.length * 0.82) body = act;
-      if (change.t < routine.length) continue;
+      const length = routine.length(garment);
+      change.t += delta * (layer !== "base" ? 1 : kind === "tie" ? 1.1 : 1.6);
+      const act = routine.play(Math.min(change.t, length), garment);
+      if (kind !== "off" || change.t < length * 0.82) body = act;
+      if (change.t < length) continue;
       this.changes.splice(this.changes.indexOf(change), 1);
       if (kind === "off") garment.dispose();
-      else {
-        Object.assign(garment.fit, { on: [1, 1], held: [1, 1], open: [0, 0], tug: 0 });
+      else if (kind === "on") {
+        Object.assign(garment.fit, { on: [1, 1], held: [1, 1], open: [0, 0], tug: 0, done: 99, grip: 0 });
         garment.fit.offset.set(0, 0, 0);
         this[layer] = garment;
         if (this.queue.length === 0) {

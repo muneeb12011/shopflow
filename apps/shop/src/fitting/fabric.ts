@@ -105,6 +105,36 @@ export function makeFabric(cloth: Cloth, color: string, repeat: [number, number]
   });
 }
 
+/** Tie silk, woven with a stripe or a small dot. */
+export function makeSilk(color: string, pattern: "stripe" | "dot") {
+  const texture = paint((ctx) => {
+    ctx.fillStyle = "#c9c9c9";
+    ctx.fillRect(0, 0, SIZE, SIZE);
+    if (pattern === "stripe") {
+      ctx.lineWidth = 16;
+      for (const [style, shift] of [["#ffffff", 0], ["#6f6f6f", 26]] as const) {
+        ctx.strokeStyle = style;
+        ctx.beginPath();
+        for (let x = -SIZE; x <= SIZE * 2; x += SIZE / 2) {
+          ctx.moveTo(x + shift, -10);
+          ctx.lineTo(x + shift + SIZE + 20, SIZE + 10);
+        }
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = "#ffffff";
+      for (const [x, y] of [[32, 32], [96, 96], [160, 32], [224, 96], [32, 160], [96, 224], [160, 160], [224, 224]]) {
+        ctx.beginPath();
+        ctx.arc(x, y, 13, 0, 7);
+        ctx.fill();
+      }
+    }
+    grain(ctx, 9, (x, y) => ((x + y) % 5 < 2 ? 1 : -1));
+  });
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshPhysicalMaterial({ map: texture, color: new THREE.Color(color).multiplyScalar(1.5), roughness: 0.36, sheen: 0.7, sheenRoughness: 0.3, sheenColor: new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.5), vertexColors: true, side: THREE.DoubleSide });
+}
+
 export function disposeFabric(material: THREE.Material) {
   const m = material as THREE.MeshPhysicalMaterial;
   m.map?.dispose();
