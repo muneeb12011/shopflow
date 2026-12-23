@@ -1,6 +1,6 @@
 import type { Product } from "@shopflow/api-client";
 
-export type Cut = "front" | "tee" | "hoodie" | "bomber" | "biker" | "puffer" | "parka" | "blazer" | "coat" | "wrap" | "trucker";
+export type Cut = "base" | "shirt" | "tee" | "hoodie" | "bomber" | "biker" | "puffer" | "parka" | "blazer" | "coat" | "wrap" | "trucker";
 export type Cloth = "jersey" | "wool" | "herringbone" | "windowpane" | "suiting" | "satin" | "leather" | "nylon" | "denim" | "canvas";
 
 export interface Wearable {
@@ -36,9 +36,9 @@ const wardrobe: Record<string, Wearable> = {
   "Windowpane Three-Piece Suit": { cut: "blazer", cloth: "windowpane", color: "#34507f", trim: "#1d2c4a", legs: "#34507f", under: "#f5f6fa", tie: "#41213f", ...sun, line: "Say yes to the wedding" },
   "Midnight Navy Suit": { cut: "blazer", cloth: "suiting", color: "#161b30", trim: "#0c0f1c", legs: "#161b30", under: "#fbfbfd", tie: "#2c4fa3", ...pink, line: "Walks in first" },
   "Royal Blue Suit Jacket": { cut: "blazer", cloth: "suiting", color: "#2b4390", trim: "#c9a24b", legs: "#20222c", under: "#ffffff", ...sky, line: "Louder than a tie" },
-  "Camel Wrap Coat": { cut: "wrap", cloth: "wool", color: "#b98350", trim: "#a06d3d", legs: "#191719", under: "#191719", ...wine, line: "Tie it and leave" },
+  "Camel Wrap Coat": { cut: "wrap", cloth: "wool", color: "#ad7c4f", trim: "#a06d3d", legs: "#191719", under: "#191719", ...wine, line: "Tie it and leave" },
   "Cream Wool Overcoat": { cut: "coat", cloth: "wool", color: "#e4d8c2", trim: "#3b342c", legs: "#191719", under: "#8d8682", ...blue, line: "Main character weather" },
-  "Herringbone Wool Coat": { cut: "coat", cloth: "herringbone", color: "#8b8a88", trim: "#1f1f20", legs: "#232326", under: "#141416", ...red, line: "Borrowed from grandpa" },
+  "Herringbone Wool Coat": { cut: "coat", cloth: "herringbone", color: "#c4c2be", trim: "#1f1f20", legs: "#232326", under: "#141416", ...red, line: "Borrowed from grandpa" },
   "Cloud Puffer Jacket": { cut: "puffer", cloth: "nylon", color: "#ddd8cd", trim: "#c9c3b6", legs: "#33476b", ...green, line: "Wear the duvet" },
   "Black Quilted Jacket": { cut: "puffer", cloth: "nylon", color: "#1e2023", trim: "#3a3d42", legs: "#8c98a5", ...pink, line: "Light as nothing" },
   "Olive Hooded Parka": { cut: "parka", cloth: "canvas", color: "#4c4a2f", trim: "#2f2e1d", legs: "#25262a", under: "#dcd8cc", ...sun, line: "Let it rain" },

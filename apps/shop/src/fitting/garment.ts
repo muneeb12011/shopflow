@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { disposeFabric, makeFabric } from "./fabric";
 import type { Figure, Joint } from "./figure";
-import type { Cut, Wearable } from "./wardrobe";
+import type { Cloth, Cut, Wearable } from "./wardrobe";
 
 interface Shape {
   hem: number;
@@ -19,7 +19,8 @@ interface Shape {
 }
 
 const shapes: Record<Cut, Shape> = {
-  front: { hem: 1.0, ease: 0.006, sleeve: 0, open: false, button: 0, collar: "rib", weight: 1 },
+  base: { hem: 0.99, ease: 0.008, sleeve: 0.34, open: false, button: 0, collar: "rib", weight: 1 },
+  shirt: { hem: 0.99, ease: 0.01, sleeve: 1.035, open: false, button: 0, collar: "shirt", weight: 1 },
   tee: { hem: 0.86, ease: 0.016, sleeve: 0.36, open: false, button: 0, collar: "rib", weight: 0.8 },
   hoodie: { hem: 0.86, ease: 0.036, sleeve: 0.99, open: false, button: 0, collar: "hood", ribbed: true, weight: 1 },
   bomber: { hem: 0.9, ease: 0.036, sleeve: 0.99, open: true, button: 0.1, collar: "stand", ribbed: true, weight: 0.8 },
@@ -31,6 +32,17 @@ const shapes: Record<Cut, Shape> = {
   coat: { hem: 0.5, ease: 0.036, sleeve: 0.99, open: true, button: 0.36, flare: 0.045, collar: "lapel", weight: 1.1 },
   wrap: { hem: 0.46, ease: 0.036, sleeve: 0.99, open: true, button: 0.4, flare: 0.085, collar: "lapel", weight: 1 },
 };
+
+/** How readily each fabric creases. */
+const softness: Record<Cloth, number> = { jersey: 1, wool: 0.75, herringbone: 0.75, windowpane: 0.5, suiting: 0.5, satin: 1.15, leather: 0.95, nylon: 0.35, denim: 0.8, canvas: 0.95 };
+
+/** Creases run round the body with rounded tops and sharp valleys, and never line up. */
+function crumple(t: number, y: number, spacing: number, slant: number, seed: number) {
+  const b = (y * Math.PI) / spacing + slant * Math.cos(t) + 1.7 * Math.sin(2 * t + seed + y * 6) + 0.6 * Math.sin(3 * t - y * 13 + seed * 2.1) + 0.7 * Math.sin(y * 17 + seed * 3.3);
+  const patch = Math.max(0, 0.45 + 0.6 * Math.sin(2 * t + y * 27 + seed * 1.7 + 1.6 * Math.sin(t + y * 15)));
+  return (Math.abs(Math.sin(b)) ** 0.75 - 0.6) * patch;
+}
+const near = (v: number, at: number, width: number) => Math.exp(-(((v - at) / width) ** 2));
 
 const NECK = 1.525;
 const SHOULDER = 1.43;
@@ -55,6 +67,33 @@ function bodyAt(y: number): [number, number] {
   return [0.18, 0.12];
 }
 
+/** Smooth normals, straight on the arrays: this runs for every garment on every frame. */
+function smoothNormals(geometry: THREE.BufferGeometry) {
+  let attribute = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
+  const p = geometry.getAttribute("position").array;
+  if (!attribute) {
+    attribute = new THREE.BufferAttribute(new Float32Array(p.length), 3).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute("normal", attribute);
+  }
+  const n = attribute.array as Float32Array;
+  const index = geometry.getIndex()!.array;
+  n.fill(0);
+  for (let f = 0; f < index.length; f += 3) {
+    const a = index[f] * 3, b = index[f + 1] * 3, c = index[f + 2] * 3;
+    const ux = p[c] - p[b], uy = p[c + 1] - p[b + 1], uz = p[c + 2] - p[b + 2];
+    const vx = p[a] - p[b], vy = p[a + 1] - p[b + 1], vz = p[a + 2] - p[b + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    n[a] += x; n[a + 1] += y; n[a + 2] += z;
+    n[b] += x; n[b + 1] += y; n[b + 2] += z;
+    n[c] += x; n[c + 1] += y; n[c + 2] += z;
+  }
+  for (let i = 0; i < n.length; i += 3) {
+    const d = 1 / (Math.sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2]) || 1);
+    n[i] *= d; n[i + 1] *= d; n[i + 2] *= d;
+  }
+  attribute.needsUpdate = true;
+}
+
 /** A sheet of cloth: a grid of points that each want to be somewhere on the body and get there with some lag. */
 class Sheet {
   readonly count: number;
@@ -62,6 +101,7 @@ class Sheet {
   at: Float32Array;
   was: Float32Array;
   goal: Float32Array;
+  local: Float32Array;
   hold: Float32Array;
   joints: [Joint, Float32Array][] = [];
   geometry = new THREE.BufferGeometry();
@@ -71,6 +111,7 @@ class Sheet {
     this.at = new Float32Array(this.count * 3);
     this.was = new Float32Array(this.count * 3);
     this.goal = new Float32Array(this.count * 3);
+    this.local = new Float32Array(this.count * 3);
     this.hold = new Float32Array(this.count);
     
     const uv = new Float32Array(this.count * 2);
@@ -103,7 +144,7 @@ class Sheet {
     const position = this.geometry.getAttribute("position") as THREE.BufferAttribute;
     (position.array as Float32Array).set(this.at);
     position.needsUpdate = true;
-    this.geometry.computeVertexNormals();
+    smoothNormals(this.geometry);
     if (!this.closed) return;
     const n = this.geometry.getAttribute("normal") as THREE.BufferAttribute;
     for (let r = 0; r <= this.rows; r++) {
@@ -127,7 +168,29 @@ interface Patch {
   spots: Float32Array;
 }
 
+/** How far on something is. Everything at rest means fully worn. Pairs are left, right. */
+export interface Fit {
+  /** 0 with the armhole at the fingertips, 1 at the shoulder. */
+  on: [number, number];
+  /** 0 with the armhole hanging at `free`, 1 with the hand in it. */
+  held: [number, number];
+  free: [THREE.Vector3, THREE.Vector3];
+  open: [number, number];
+  offset: THREE.Vector3;
+  tug: number;
+}
+
+/** Shoulder to fingertips. */
+const REACH = 0.7;
+const TIP = SHOULDER - REACH;
+const fine = typeof matchMedia === "undefined" || matchMedia("(min-width: 768px) and (pointer: fine)").matches;
+const TORSO: [number, number] = fine ? [96, 72] : [56, 40];
+const SLEEVE: [number, number] = fine ? [32, 58] : [18, 30];
+
 const m = new THREE.Matrix4();
+const m2 = new THREE.Matrix4();
+const upper = new THREE.Matrix4();
+const fore = new THREE.Matrix4();
 const p = new THREE.Vector3();
 const q = new THREE.Vector3();
 const a = new THREE.Vector3();
@@ -135,19 +198,27 @@ const b = new THREE.Vector3();
 
 export class Garment {
   group = new THREE.Group();
-  /** 0 is held above or behind the figure, 1 is on. */
-  worn = 0;
-  /** Extra lift while it flies in or is thrown off. */
-  offset = new THREE.Vector3(0, 0, 0);
-  /** Worn beneath something: pulled in so it does not poke through. */
+  fit: Fit = { on: [1, 1], held: [1, 1], free: [new THREE.Vector3(), new THREE.Vector3()], open: [0, 0], offset: new THREE.Vector3(), tug: 0 };
+  /** Where it was when it started coming off. */
+  start = { on: [1, 1] as [number, number], open: [0, 0] as [number, number], offset: new THREE.Vector3() };
+  /** Worn beneath something: pulled in, and not worth simulating. */
   tucked = 0;
+  covered = false;
+  /** Height of the first button or zip pull. */
+  readonly closing: number;
+  private hood: THREE.Mesh | null = null;
+  private hoodUp = 0;
+  private hoodSpeed = 0;
+  private flat: { t: Float32Array; rx: Float32Array; rz: Float32Array; share: Float32Array } | null = null;
+  private crease: Float32Array[] = [];
+  private shift: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   readonly overhead: boolean;
   readonly long: boolean;
   private slack = 0;
   private shape: Shape;
   private sheets: Sheet[] = [];
   private torso: Sheet;
-  private sleeves: { sheet: Sheet; side: 1 | -1 }[] = [];
+  private sleeves: { sheet: Sheet; side: 1 | -1; mesh: THREE.Mesh }[] = [];
   private patches: Patch[] = [];
   private pins: { mesh: THREE.Object3D; sheet: Sheet; c: number; r: number; lift: number }[] = [];
   private fixed: { mesh: THREE.Mesh; joint: Joint }[] = [];
@@ -158,15 +229,21 @@ export class Garment {
     const shape = (this.shape = shapes[spec.cut]);
     this.overhead = !shape.open;
     this.long = shape.sleeve > 0.5;
-    const cloth = makeFabric(spec.cloth, spec.color, spec.cloth === "windowpane" ? [1, 1] : spec.cloth === "leather" ? [4, 4] : [2, 2]);
+    this.closing = lerp(NECK, shape.hem, Math.max(0.3, shape.button));
+    const cloth = makeFabric(spec.cloth, spec.color, spec.cloth === "windowpane" ? [1, 1] : spec.cloth === "leather" ? [6, 6] : [4, 4]);
     this.materials.push(cloth);
 
     this.torso = this.cutTorso();
-    this.addMesh(this.torso.geometry, cloth);
-    if (shape.sleeve > 0) for (const side of [1, -1] as const) {
+    // Inside out, it is darker: that is the lining.
+    const lined = cloth.clone();
+    lined.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.42;");
+    };
+    this.materials.push(lined);
+    this.addMesh(this.torso.geometry, lined);
+    for (const side of [1, -1] as const) {
       const sheet = this.cutSleeve(side);
-      this.sleeves.push({ sheet, side });
-      this.addMesh(sheet.geometry, cloth);
+      this.sleeves.push({ sheet, side, mesh: this.addMesh(sheet.geometry, lined) });
     }
     this.dressUp(cloth);
   }
@@ -191,9 +268,13 @@ export class Garment {
 
   private cutTorso() {
     const { hem, ease, open, quilt, ribbed, flare = 0, weight } = this.shape;
-    const cols = 64;
-    const rows = 44;
+    const { cut } = this.spec;
+    const [cols, rows] = TORSO;
+    const soft = softness[this.spec.cloth];
+    const long = hem < 0.75;
+    const edge = cols / 13;
     const sheet = new Sheet(cols, rows, !open, 4.4, ((NECK - hem) / 0.68) * 3);
+    const flat = (this.flat = { t: new Float32Array(sheet.count), rx: new Float32Array(sheet.count), rz: new Float32Array(sheet.count), share: new Float32Array(sheet.count) });
     for (let r = 0; r <= rows; r++) {
       const v = r / rows;
       // More rows over the shoulder, where the shape turns.
@@ -210,8 +291,8 @@ export class Garment {
         rz += puff;
       }
       const cuff = ribbed ? smooth(v, 0.9, 0.94) : 0;
-      rx -= cuff * (ease + 0.002);
-      rz -= cuff * (ease - 0.004);
+      rx -= cuff * (ease - 0.018);
+      rz -= cuff * (ease - 0.018);
       const gap = this.gap(share);
       for (let c = 0; c <= cols; c++) {
         const t = open ? lerp(gap, Math.PI * 2 - gap, c / cols) : (c / cols) * Math.PI * 2;
@@ -219,15 +300,35 @@ export class Garment {
         const cos = Math.cos(t);
         const i = sheet.id(c, r);
         // One front crosses over the other.
-        const cross = open && c < 4 ? 0.007 * (1 - c / 4) : 0;
-        sheet.home[i * 3] = Math.sign(sin) * Math.abs(sin) ** 0.86 * (rx + cross);
+        const cross = open && c < edge ? 0.007 * (1 - c / edge) : 0;
+        const flank = near(Math.abs(cos), 0, 0.5);
+        const front = 1 - 0.75 * near(Math.min(t, Math.PI * 2 - t), 0, 0.4);
+        const slouch = ribbed ? near(share, 0.82, 0.12) * 1.7 : 0;
+        const waist = long ? near(y, 1.06, 0.09) * 0.5 : near(share, 0.72, 0.2) * 0.9;
+        const pit = near(y, 1.3, 0.09) * flank * 1.1;
+        let fold = 0;
+        if (!quilt) {
+          fold = crumple(t, y, 0.055, 1.2, 1.3) * (waist + slouch) * 0.0085 * soft + crumple(t, y, 0.05, 5, 4.1) * pit * 0.009 * soft;
+          fold *= front;
+        }
+        if (long) {
+          const grow = smooth(1.02 - y, 0, 0.5);
+          fold += (Math.abs(Math.sin(t * 4.5 + 0.9 * Math.sin(y * 5 + t * 2) + 0.5 * Math.sin(t * 3))) ** 0.8 - 0.6) * grow * (cut === "wrap" ? 0.034 : 0.02) * front;
+        }
+        const bulge = slouch * 0.007;
+        const out = cross + fold + bulge;
+        flat.t[i] = t;
+        flat.rx[i] = rx + out;
+        flat.rz[i] = rz + out;
+        flat.share[i] = share;
+        sheet.home[i * 3] = Math.sign(sin) * Math.abs(sin) ** 0.86 * (rx + out);
         sheet.home[i * 3 + 1] = y - (1 - Math.abs(sin)) * smooth(y, 1.44, 1.52) * (cos > 0 ? 0.03 : 0.004);
-        sheet.home[i * 3 + 2] = Math.sign(cos) * Math.abs(cos) ** 0.92 * (rz + cross) + 0.004;
+        sheet.home[i * 3 + 2] = Math.sign(cos) * Math.abs(cos) ** 0.92 * (rz + out) + 0.004;
         // Firm at the shoulders, loose at the hem and the open edges.
         const firm = lerp(0.62, 0.05 * weight, smooth(share, 0.1, 0.85));
-        sheet.hold[i] = Math.max(cuff * 0.3, open && share > 0.4 && (c < 5 || c > cols - 5) ? firm * 0.8 : firm);
+        sheet.hold[i] = Math.max(cuff * 0.3, open && share > 0.4 && (c < edge || c > cols - edge) ? firm * 0.8 : firm);
         const rib = cuff > 0.5 ? (c % 2 ? 0.8 : 0.94) : 1;
-        sheet.shade(i, quilt && y < 1.47 ? 0.74 + 0.26 * Math.abs(Math.sin(((1.47 - y) / (1.47 - hem)) * Math.PI * quilt)) ** 0.4 : rib);
+        sheet.shade(i, quilt && y < 1.47 ? 0.74 + 0.26 * Math.abs(Math.sin(((1.47 - y) / (1.47 - hem)) * Math.PI * quilt)) ** 0.4 : rib * (1 + THREE.MathUtils.clamp(fold * 22, -0.3, 0.1)) * (1 - 0.22 * flank * smooth(y, 1.02, 1.3)));
       }
     }
     const height = (i: number) => sheet.home[i * 3 + 1];
@@ -244,8 +345,10 @@ export class Garment {
 
   private cutSleeve(side: 1 | -1) {
     const { ease, sleeve, quilt, ribbed, weight } = this.shape;
-    const cols = 26;
-    const rows = 34;
+    const [cols, rows] = SLEEVE;
+    const soft = softness[this.spec.cloth];
+    const creases = new Float32Array(cols * rows + cols + rows + 1);
+    this.crease.push(creases);
     const sheet = new Sheet(cols, rows, true, 1.4, 2.4 * sleeve);
     const length = ARM * sleeve;
     const puffy = this.spec.color === "#1e2023" ? 0.008 : 0.018;
@@ -263,12 +366,18 @@ export class Garment {
       for (let c = 0; c <= cols; c++) {
         const t = (c / cols) * Math.PI * 2;
         const i = sheet.id(c, r);
-        sheet.home[i * 3] = side * 0.185 + Math.sin(t) * radius;
+        // Creases gather at the inside of the elbow and stack above the cuff.
+        const inner = 0.5 + 0.5 * Math.cos(t);
+        const amount = quilt || sleeve < 0.5 ? 0 : (0.1 + near(v, 0.5, 0.13) * (0.4 + inner) + near(v, 0.88, 0.1) * 0.9 + near(v, 0.12, 0.1) * 0.4) * (1 - cuff) * cap;
+        const fold = crumple(t, y, 0.036, 1.1, side * 2.3 + 5) * amount * 0.0085 * soft;
+        creases[i] = quilt || sleeve < 0.5 ? 0 : crumple(t, y, 0.03, 0.8, side + 9) * near(v, 0.5, 0.12) * inner * 0.012 * soft;
+        const wide = radius + fold;
+        sheet.home[i * 3] = side * 0.185 + Math.sin(t) * wide;
         // The cap leans in to meet the slope of the shoulder.
         sheet.home[i * 3 + 1] = y - Math.sin(t) * side * radius * 0.42 * (1 - smooth(v, 0.05, 0.3));
-        sheet.home[i * 3 + 2] = Math.cos(t) * radius * 1.06;
+        sheet.home[i * 3 + 2] = Math.cos(t) * wide * 1.06;
         sheet.hold[i] = Math.max(cuff * 0.5, lerp(0.7, 0.16 * weight, smooth(v, 0.05, 0.6)));
-        sheet.shade(i, cuff > 0.5 ? (c % 2 ? 0.8 : 0.94) : quilt && v > 0.1 ? 0.76 + 0.24 * Math.abs(Math.sin(v * Math.PI * quilt)) ** 0.4 : 1);
+        sheet.shade(i, cuff > 0.5 ? (c % 2 ? 0.8 : 0.94) : quilt && v > 0.1 ? 0.76 + 0.24 * Math.abs(Math.sin(v * Math.PI * quilt)) ** 0.4 : (1 + THREE.MathUtils.clamp(fold * 26, -0.3, 0.1)) * (1 - 0.24 * Math.max(0, -side * Math.sin(t))));
       }
     }
     const elbow = (i: number) => smooth(1.2 - sheet.home[i * 3 + 1], 0, 0.1);
@@ -283,7 +392,7 @@ export class Garment {
   /** The row at a height, and the column at an angle from the front (positive is the figure's left). */
   private row(y: number) {
     let r = 0;
-    while (r < this.torso.rows && this.torso.home[this.torso.id(16, r) * 3 + 1] > y) r++;
+    while (r < this.torso.rows && this.torso.home[this.torso.id(this.torso.cols >> 2, r) * 3 + 1] > y) r++;
     return r;
   }
   private col(angle: number, y: number) {
@@ -330,7 +439,7 @@ export class Garment {
   /** Row as a fraction, for smooth outlines. */
   private fine(y: number) {
     const { home, rows } = this.torso;
-    const at = (r: number) => home[this.torso.id(16, r) * 3 + 1];
+    const at = (r: number) => home[this.torso.id(this.torso.cols >> 2, r) * 3 + 1];
     if (y >= at(0)) return 0;
     for (let r = 1; r <= rows; r++) if (y >= at(r)) return r - (y - at(r)) / (at(r - 1) - at(r));
     return rows;
@@ -356,7 +465,7 @@ export class Garment {
   }
 
   private dressUp(cloth: THREE.Material) {
-    const { cut, trim, tie, color } = this.spec;
+    const { cut, trim, tie } = this.spec;
     const { collar, hem, button, ease } = this.shape;
     const hard = new THREE.MeshPhysicalMaterial({ color: trim, roughness: 0.4, metalness: cut === "biker" ? 0.9 : 0.05, vertexColors: true, side: THREE.DoubleSide });
     this.materials.push(hard);
@@ -427,6 +536,7 @@ export class Garment {
       geometry.setIndex(index);
       geometry.computeVertexNormals();
       this.hang("spine", geometry, cloth);
+      this.hood = this.fixed[this.fixed.length - 1].mesh;
       if (cut === "hoodie") {
         for (const side of [1, -1]) {
           const cord = (t: number) => 1.46 - t * 0.17;
@@ -445,18 +555,20 @@ export class Garment {
           const edge = this.gap(share);
           const notch = t < 0.3 && t > 0.235 ? 0.6 : 1;
           const width = wide * Math.sin(Math.min(1, t / 0.32) * Math.PI * 0.5) ** 0.5 * (1 - smooth(t, 0.34, 1) ** 1.2) * notch;
-          return [this.col(side * (edge + width * s), y), this.fine(y), 0.006 + Math.sin(s * Math.PI) * 0.009 + s * 0.006];
+          const c = ((width * s) / (Math.PI * 2 - edge * 2)) * this.torso.cols;
+          return [side > 0 ? c : this.torso.cols - c, this.fine(y), 0.006 + Math.sin(s * Math.PI) * 0.009 + s * 0.006];
         }, (s) => (s > 0.9 ? 0.72 : 0.96));
       }
       this.foldedCollar(cloth, 0.05, 1.1);
     }
-    if (collar === "shirt") this.foldedCollar(contrast, 0.06, 0.34);
+    if (collar === "shirt") this.foldedCollar(contrast, cut === "shirt" ? 0.036 : 0.06, cut === "shirt" ? 0.16 : 0.34);
 
     if (cut === "hoodie") this.pocket(cloth, 0, 1.06, 1.35, 0.15, 0.28);
     if (cut === "bomber" || cut === "puffer" || cut === "parka") {
       this.sew(hard, 2, 40, (s, t) => {
         const y = lerp(1.47, hem + 0.012, t);
-        return [this.col((s - 0.5) * 0.07 + 0.001, y), this.fine(y), 0.009 + (s === 0.5 ? 0.004 : 0)];
+        // On one front only, so it opens with it.
+        return [s * this.torso.cols * 0.012, this.fine(y), 0.009 + (s === 0.5 ? 0.004 : 0)];
       }, (_, t) => (Math.round(t * 40) % 2 ? 0.7 : 1));
     }
     if (cut === "parka") for (const side of [1, -1]) {
@@ -498,15 +610,13 @@ export class Garment {
       }
       this.sew(contrast, 6, 6, (s, t) => { const y = belt + 0.032 - t * 0.064; return [this.col(0.16 + (s - 0.5) * 0.3, y), this.fine(y), 0.016 + Math.sin(s * Math.PI) * Math.sin(t * Math.PI) * 0.018]; });
     }
-    if (tie && cut === "front") {
+    if (cut === "shirt" && !tie) for (let k = 0; k < 5; k++) this.button(hard, 0, 1.43 - k * 0.085, 0.006);
+    if (tie && cut === "shirt") {
       // Shirts worn under a suit carry the tie.
       const silk = makeFabric("satin", tie);
       this.materials.push(silk);
       const width = (t: number) => (t < 0.09 ? 0.3 - t * 1.2 : 0.17 + t * 0.2);
       this.sew(silk, 6, 30, (s, t) => { const y = lerp(1.487, 1.05, t); return [this.col((s - 0.5) * width(t), y), this.fine(y), 0.007 + Math.sin(s * Math.PI) * (t < 0.09 ? 0.016 : 0.005)]; });
-      const shirt = makeFabric("suiting", color);
-      this.materials.push(shirt);
-      this.foldedCollar(shirt, 0.036, 0.16);
     }
   }
 
@@ -541,56 +651,195 @@ export class Garment {
     this.hang("spine", geometry, material);
   }
 
+  /** Finds where each armhole is now, compared with where it belongs. */
+  private place() {
+    for (const i of [0, 1] as const) {
+      const side = i === 0 ? 1 : -1;
+      const on = this.fit.on[i];
+      const shift = this.shift[i].set(0, 0, 0);
+      if (on >= 0.9995) continue;
+      this.figure.matrix("spine", m2);
+      const home = b.set(side * 0.185, SHOULDER, 0).applyMatrix4(m2);
+      this.takeArm(side);
+      this.along(side, SHOULDER - (1 - on) * (REACH + 0.02), 0, 0, a);
+      const free = p.copy(this.fit.free[i]).applyMatrix4(m2);
+      shift.copy(free.lerp(a, this.fit.held[i])).sub(home);
+    }
+  }
+
+  private takeArm(side: 1 | -1) {
+    this.figure.matrix(side > 0 ? "armL" : "armR", upper);
+    this.figure.matrix(side > 0 ? "foreL" : "foreR", fore);
+  }
+
+  /** A point on the arm at a standing height; past the fingertips the cloth just hangs. */
+  private along(side: 1 | -1, y: number, x: number, z: number, out: THREE.Vector3) {
+    const past = Math.max(0, TIP - y);
+    const level = Math.max(TIP, y);
+    const limp = 1 - 0.55 * smooth(past, 0, 0.12);
+    const px = side * 0.185 + x;
+    const pz = z * limp;
+    const elbow = smooth(1.2 - level, 0, 0.1);
+    out.set(px, level, pz).applyMatrix4(upper);
+    if (elbow > 0) {
+      q.set(px, level, pz).applyMatrix4(fore);
+      out.lerp(q, elbow);
+      if (past > 0) {
+        const e = fore.elements;
+        const turn = 0.07 * (1 - Math.exp(-past / 0.07));
+        out.x -= e[4] * turn;
+        out.y -= e[5] * turn + (past - turn);
+        out.z -= e[6] * turn;
+      }
+    }
+    return out;
+  }
+
   /** Where every point of the cloth should be for the current pose. */
   private aim() {
-    const off = 1 - this.worn;
-    const spread = this.overhead ? 0 : Math.sin(Math.min(1, off) * Math.PI) * 0.5;
+    this.place();
+    const { on, open, offset, tug } = this.fit;
+    const shrink = 1 - this.tucked * 0.1;
     for (const sheet of this.sheets) {
+      const sleeve = this.sleeves.find((s) => s.sheet === sheet);
+      if (sleeve) {
+        const i = sleeve.side > 0 ? 0 : 1;
+        if (on[i] < 0.9995) {
+          this.aimSliding(sheet, sleeve.side, on[i], i);
+          continue;
+        }
+      }
       sheet.goal.fill(0);
-      const sleeve = sheet !== this.torso;
+      const flat = sleeve ? null : this.flat!;
+      const parted = flat && (open[0] > 0.001 || open[1] > 0.001);
+      const zip = this.spec.cut === "bomber" || this.spec.cut === "puffer" || this.spec.cut === "parka" || this.spec.cut === "biker";
+      const creases = sleeve ? this.crease[sleeve.side > 0 ? 0 : 1] : null;
+      const bend = sleeve ? Math.min(1.5, this.figure.bend(sleeve.side)) : 0;
+      const centre = sleeve ? sleeve.side * 0.185 : 0;
+      const { home, local } = sheet;
+      for (let i = 0, k = 0; i < sheet.count; i++, k += 3) {
+        let x = home[k];
+        let y = home[k + 1];
+        let z = home[k + 2];
+        if (parted) {
+          const t = flat.t[i];
+          const left = t < Math.PI;
+          const share = flat.share[i];
+          const order = zip ? 1 - share : share;
+          const apart = left ? open[0] : open[1];
+          // The two fronts come together first, then the zip or buttons close what is left.
+          const o = (apart > 0.18 ? apart : THREE.MathUtils.clamp((apart / 0.18) * 2 - 1 + order, 0, 1) * 0.18) * (zip ? 0.8 : 0.25 + 0.75 * smooth(share, 0, 0.3));
+          if (o > 0) {
+            const turn = 1 - 0.5 * o;
+            const s = left ? Math.PI - (Math.PI - t) * turn : Math.PI + (t - Math.PI) * turn;
+            const sin = Math.sin(s);
+            const cos = Math.cos(s);
+            // The loose front swings out as it falls open.
+            const away = o * 0.05 * smooth(Math.abs(s - Math.PI), 0.8, 1.6);
+            x = Math.sign(sin) * Math.abs(sin) ** 0.86 * (flat.rx[i] + away);
+            z = Math.sign(cos) * Math.abs(cos) ** 0.92 * (flat.rz[i] + away) + 0.004;
+          }
+        }
+        if (flat && tug) y -= tug * 0.028 * smooth(flat.share[i], 0.1, 1);
+        if (creases && creases[i]) {
+          const rx = x - centre;
+          const d = Math.hypot(rx, z) || 1;
+          const more = (creases[i] * bend) / d;
+          x += rx * more;
+          z += z * more;
+        }
+        local[k] = centre + (x - centre) * shrink;
+        local[k + 1] = y;
+        local[k + 2] = z * shrink;
+      }
       for (const [joint, weight] of sheet.joints) {
-        this.figure.matrix(joint, m);
-        const e = m.elements;
-        for (let i = 0; i < sheet.count; i++) {
+        const e = this.figure.matrix(joint, m).elements;
+        for (let i = 0, k = 0; i < sheet.count; i++, k += 3) {
           const w = weight[i];
           if (w < 0.001) continue;
-          const k = i * 3;
-          let x = sheet.home[k];
-          let y = sheet.home[k + 1];
-          let z = sheet.home[k + 2];
-          if (this.tucked) {
-            const cx = sleeve ? Math.sign(x) * 0.185 : 0;
-            x = cx + (x - cx) * (1 - this.tucked * 0.1);
-            z *= 1 - this.tucked * 0.1;
-          }
-          if (sleeve) y -= off * (ARM + 0.3); // slides on over the hand
-          else if (!this.overhead) x += Math.sign(x) * spread * Math.max(0, z) * 1.4;
+          const x = local[k];
+          const y = local[k + 1];
+          const z = local[k + 2];
           sheet.goal[k] += (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
           sheet.goal[k + 1] += (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
           sheet.goal[k + 2] += (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
         }
       }
-      if (!sleeve && off > 0) {
-        this.lift(off, p);
-        for (let k = 0; k < sheet.goal.length; k += 3) {
-          sheet.goal[k] += p.x;
-          sheet.goal[k + 1] += p.y;
-          sheet.goal[k + 2] += p.z;
-        }
-      }
-      if (this.offset.lengthSq() > 0) {
-        for (let k = 0; k < sheet.goal.length; k += 3) {
-          sheet.goal[k] += this.offset.x;
-          sheet.goal[k + 1] += this.offset.y;
-          sheet.goal[k + 2] += this.offset.z;
-        }
+      const [l, r] = this.shift;
+      const moved = !sleeve && (l.lengthSq() > 0 || r.lengthSq() > 0);
+      for (let i = 0, k = 0; i < sheet.count; i++, k += 3) {
+        const w = moved ? smooth(home[k], -0.19, 0.19) : 0;
+        sheet.goal[k] += offset.x + (moved ? r.x + (l.x - r.x) * w : 0);
+        sheet.goal[k + 1] += offset.y + (moved ? r.y + (l.y - r.y) * w : 0);
+        sheet.goal[k + 2] += offset.z + (moved ? r.z + (l.z - r.z) * w : 0);
       }
     }
   }
 
-  private lift(off: number, out: THREE.Vector3) {
-    out.set(0, this.overhead ? off * 0.95 : -off * 0.12, this.overhead ? 0 : -off * 0.62);
-    return out.applyQuaternion(this.figure.root.quaternion);
+  /** A sleeve on its way up an arm. */
+  private aimSliding(sheet: Sheet, side: 1 | -1, on: number, i: 0 | 1) {
+    const { home, goal } = sheet;
+    const { offset } = this.fit;
+    const slide = (1 - on) * (REACH + 0.02);
+    const held = this.fit.held[i];
+    const settled = smooth(on, 0.82, 1);
+    const socket = sheet.joints[0][1];
+    this.takeArm(side);
+    this.figure.matrix("spine", m2);
+    const spine = m2.elements;
+    const free = b.copy(this.fit.free[i]).applyMatrix4(m2);
+    const yaw = this.figure.root.rotation.y;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    for (let j = 0, k = 0; j < sheet.count; j++, k += 3) {
+      const x = home[k] - side * 0.185;
+      const y = home[k + 1];
+      const z = home[k + 2];
+      this.along(side, y - slide, x, z, a);
+      if (settled > 0 && socket[j] > 0) {
+        const w = socket[j] * settled;
+        a.x += (spine[0] * home[k] + spine[4] * y + spine[8] * z + spine[12] - a.x) * w;
+        a.y += (spine[1] * home[k] + spine[5] * y + spine[9] * z + spine[13] - a.y) * w;
+        a.z += (spine[2] * home[k] + spine[6] * y + spine[10] * z + spine[14] - a.z) * w;
+      }
+      if (held < 1) {
+        const hx = x * 0.9;
+        const hz = z * 0.5;
+        a.x += (free.x + hx * cos + hz * sin - a.x) * (1 - held);
+        a.y += (free.y + (y - SHOULDER) - a.y) * (1 - held);
+        a.z += (free.z - hx * sin + hz * cos - a.z) * (1 - held);
+      }
+      goal[k] = a.x + offset.x;
+      goal[k + 1] = a.y + offset.y;
+      goal[k + 2] = a.z + offset.z;
+    }
+  }
+
+  /** A short sleeve disappears inside the long one that goes over it. */
+  under(top: Fit | null) {
+    this.sleeves.forEach(({ mesh, sheet }, i) => {
+      const hidden = !!top && top.on[i] >= 0.9;
+      mesh.visible = !hidden || this.long;
+      // Of a long one, only the cuff is left to see.
+      const row = sheet.cols * 6;
+      sheet.geometry.setDrawRange(hidden && this.long ? Math.round(sheet.rows * 0.9) * row : 0, Infinity);
+    });
+  }
+
+  get worn() {
+    return Math.min(this.fit.on[0], this.fit.on[1]);
+  }
+
+  /** Remembers how it is being worn, before it comes off. */
+  mark() {
+    this.start = { on: [...this.fit.on], open: [...this.fit.open], offset: this.fit.offset.clone() };
+  }
+
+  /** Middle of the collar, for a hanger. */
+  neck(out: THREE.Vector3) {
+    const { at, cols } = this.torso;
+    const k = (cols >> 1) * 3;
+    return out.set(at[k], at[k + 1], at[k + 2]);
   }
 
   /** Drops the cloth straight onto its goal, with no history. */
@@ -613,58 +862,89 @@ export class Garment {
   }
 
   step(dt: number) {
+    if (this.covered) return this.settle();
+    const moving = this.worn < 0.999 || this.fit.offset.lengthSq() > 1e-5;
     // Held firmly while it goes on, then let loose.
-    this.slack = this.worn < 0.999 || this.offset.y > 0.001 ? 0 : Math.min(1, this.slack + dt * 2.2);
-    const grip = 0.42 * (1 - this.slack);
+    this.slack = moving ? 0 : Math.min(1, this.slack + dt * 1.6);
+    const grip = 0.3 * (1 - this.slack);
     this.aim();
-    const gravity = 3.4 * dt * dt;
-    const limbs = this.figure.limbs.map((limb) => {
+    if (this.hood) {
+      // Pushed up as the head comes through, then flops back.
+      const goal = this.overhead && this.worn < 0.97 ? 1 : 0;
+      this.hoodSpeed += ((goal - this.hoodUp) * 120 - this.hoodSpeed * 9) * dt;
+      this.hoodUp += this.hoodSpeed * dt;
+    }
+    const gravity = 4.6 * dt * dt;
+    const limbs = [...this.figure.limbs.filter((limb) => !this.tucked || limb.from === "spine"), ...(moving ? [this.figure.skull] : [])].map((limb) => {
       this.figure.matrix(limb.from, m);
-      return { a: a.set(...limb.start).applyMatrix4(m).clone(), b: b.set(...limb.to).applyMatrix4(m).clone(), r: limb.radius + 0.008 };
+      a.set(...limb.start).applyMatrix4(m);
+      b.set(...limb.to).applyMatrix4(m);
+      const radius = limb.radius + (this.tucked ? -0.004 : 0.008);
+      return [a.x, a.y, a.z, b.x - a.x, b.y - a.y, b.z - a.z, radius, a.distanceToSquared(b), Math.min(a.y, b.y) - radius, Math.max(a.y, b.y) + radius];
     });
     for (const sheet of this.sheets) {
       const { at, was, goal, hold } = sheet;
       const sleeve = sheet !== this.torso;
+      const keep = 0.945 - grip * 0.7;
+      const reach = sleeve ? 0.045 : this.tucked ? 0.03 : this.shape.hem > 0.78 ? 0.07 : 0.2;
       for (let i = 0; i < sheet.count; i++) {
-        const h = 1 - (1 - Math.max(grip, hold[i])) ** (dt * 90);
+        const h = 1 - (1 - Math.max(grip, hold[i])) ** (dt * 75);
         for (let k = i * 3; k < i * 3 + 3; k++) {
           const now = at[k];
-          at[k] += (now - was[k]) * (0.93 - grip * 0.8) + (goal[k] - now) * h;
+          at[k] += (now - was[k]) * keep + (goal[k] - now) * h;
           was[k] = now;
         }
         at[i * 3 + 1] -= gravity * (1 - hold[i]);
       }
       // Neighbours keep the distance they have on the goal, which is what makes folds rather than stretch.
-      for (let pass = 0; pass < 3; pass++) {
-        for (let r = sleeve ? 4 : 6; r <= sheet.rows; r++) {
+      const first = Math.round(sheet.rows * (sleeve ? 0.11 : 0.13));
+      for (let pass = 0; pass < (fine ? 3 : 2); pass++) {
+        for (let r = first; r <= sheet.rows; r++) {
           for (let c = 0; c <= sheet.cols; c++) {
             const i = sheet.id(c, r) * 3;
-            if (c < sheet.cols) this.tie(at, goal, i, i + 3, 0.5, 0.5);
-            this.tie(at, goal, sheet.id(c, r - 1) * 3, i, 0.25, 0.75);
+            if (c < sheet.cols) this.tie(at, was, goal, i, i + 3, 0.5, 0.5);
+            this.tie(at, was, goal, sheet.id(c, r - 1) * 3, i, 0.25, 0.75);
           }
         }
       }
-      if (!sleeve && this.worn > 0.98) {
-        for (let r = 10; r <= sheet.rows; r++) {
-          for (let c = 0; c <= sheet.cols; c++) {
-            const i = sheet.id(c, r) * 3;
-            for (const limb of limbs) {
-              p.set(at[i], at[i + 1], at[i + 2]);
-              q.copy(limb.b).sub(limb.a);
-              const t = THREE.MathUtils.clamp(a.copy(p).sub(limb.a).dot(q) / q.lengthSq(), 0, 1);
-              q.multiplyScalar(t).add(limb.a);
-              const d = p.distanceTo(q);
-              if (d >= limb.r || d < 1e-5) continue;
-              const push = (limb.r - d) / d;
-              at[i] += (p.x - q.x) * push;
-              at[i + 1] += (p.y - q.y) * push;
-              at[i + 2] += (p.z - q.z) * push;
-            }
+      if (!sleeve) {
+        for (const [ax, ay, az, dx, dy, dz, radius, length, low, high] of limbs) {
+          for (let i = 0; i < at.length; i += 3) {
+            const y = at[i + 1];
+            if (y < low || y > high) continue;
+            const px = at[i] - ax;
+            const py = y - ay;
+            const pz = at[i + 2] - az;
+            const t = Math.max(0, Math.min(1, (px * dx + py * dy + pz * dz) / length));
+            const ex = px - dx * t;
+            const ey = py - dy * t;
+            const ez = pz - dz * t;
+            const d2 = ex * ex + ey * ey + ez * ez;
+            if (d2 >= radius * radius || d2 < 1e-9) continue;
+            const push = radius / Math.sqrt(d2) - 1;
+            at[i] += ex * push;
+            at[i + 1] += ey * push;
+            at[i + 2] += ez * push;
           }
         }
       }
-      if (sheet.closed) {
-        for (let r = 0; r <= sheet.rows; r++) {
+      // Cloth can only stray so far from the body before a seam stops it.
+      for (let i = 0, k = 0; i < sheet.count; i++, k += 3) {
+        const x = at[k] - goal[k];
+        const y = at[k + 1] - goal[k + 1];
+        const z = at[k + 2] - goal[k + 2];
+        const d = Math.sqrt(x * x + y * y + z * z);
+        const far = reach * (1 - hold[i]) + (moving ? 0.05 : 0);
+        if (d <= far) continue;
+        const back = far / d;
+        at[k] = goal[k] + x * back;
+        at[k + 1] = goal[k + 1] + y * back;
+        at[k + 2] = goal[k + 2] + z * back;
+      }
+      // A done-up zip holds the two fronts together all the way down.
+      const zipped = !sleeve && !moving && (this.spec.cut === "bomber" || this.spec.cut === "puffer" || this.spec.cut === "parka" || this.spec.cut === "trucker");
+      if (sheet.closed || zipped) {
+        for (let r = zipped ? Math.round(sheet.rows * 0.12) : 0; r <= sheet.rows; r++) {
           const i = sheet.id(0, r) * 3;
           const j = sheet.id(sheet.cols, r) * 3;
           for (let k = 0; k < 3; k++) at[i + k] = at[j + k] = (at[i + k] + at[j + k]) / 2;
@@ -673,7 +953,7 @@ export class Garment {
     }
   }
 
-  private tie(at: Float32Array, goal: Float32Array, i: number, j: number, wi: number, wj: number) {
+  private tie(at: Float32Array, was: Float32Array, goal: Float32Array, i: number, j: number, wi: number, wj: number) {
     const gx = goal[j] - goal[i];
     const gy = goal[j + 1] - goal[i + 1];
     const gz = goal[j + 2] - goal[i + 2];
@@ -685,6 +965,10 @@ export class Garment {
     const k = ((d - length) / d) * 0.7;
     at[i] += x * k * wi; at[i + 1] += y * k * wi; at[i + 2] += z * k * wi;
     at[j] -= x * k * wj; at[j + 1] -= y * k * wj; at[j + 2] -= z * k * wj;
+    // Most of the correction is absorbed as friction in the weave instead of coming back as speed.
+    const f = k * 0.8;
+    was[i] += x * f * wi; was[i + 1] += y * f * wi; was[i + 2] += z * f * wi;
+    was[j] -= x * f * wj; was[j + 1] -= y * f * wj; was[j + 2] -= z * f * wj;
   }
 
   private spot(sheet: Sheet, c: number, r: number, position: Float32Array, normal: Float32Array, lift: number, out: THREE.Vector3) {
@@ -714,7 +998,7 @@ export class Garment {
         position.setXYZ(i, p.x, p.y, p.z);
       }
       position.needsUpdate = true;
-      patch.geometry.computeVertexNormals();
+      smoothNormals(patch.geometry);
     }
     for (const pin of this.pins) {
       const [at, normal] = buffers(pin.sheet);
@@ -722,14 +1006,22 @@ export class Garment {
       pin.mesh.position.copy(p);
       pin.mesh.lookAt(p.add(q));
     }
-    const off = 1 - this.worn;
-    this.lift(off, p);
+    // Collars sit on the neck, or wherever the neck of the garment has got to, and stretch over a head.
+    const shift = p.copy(this.shift[0]).add(this.shift[1]).multiplyScalar(0.5).add(this.fit.offset);
+    const head = this.figure.bones.head.matrixWorld.elements[13] + 0.15;
     for (const { mesh, joint } of this.fixed) {
       this.figure.matrix(joint, mesh.matrix);
       const e = mesh.matrix.elements;
-      e[12] += p.x + this.offset.x;
-      e[13] += p.y + this.offset.y;
-      e[14] += p.z + this.offset.z;
+      e[12] += shift.x;
+      e[13] += shift.y;
+      e[14] += shift.z;
+      const gap = NECK * e[5] + e[13] - head;
+      const stretch = this.worn < 0.999 && this.overhead ? 1 + 0.5 * Math.exp(-((gap / 0.14) ** 2)) : 1;
+      if (stretch > 1.001) mesh.matrix.scale(a.set(stretch, 1, stretch));
+      if (mesh === this.hood && Math.abs(this.hoodUp) > 0.001) {
+        mesh.matrix.multiply(m.makeTranslation(0, NECK, -0.02)).multiply(m.makeRotationX(this.hoodUp * 0.75)).multiply(m.makeTranslation(0, -NECK, 0.02));
+      }
+      mesh.matrixWorldNeedsUpdate = true;
     }
   }
 
@@ -744,12 +1036,12 @@ export class Garment {
 export class Trousers {
   group = new THREE.Group();
   private sheets: { sheet: Sheet; geometry: THREE.BufferGeometry }[] = [];
-  material = new THREE.MeshPhysicalMaterial({ color: "#20222a", roughness: 0.9, sheen: 0.4, side: THREE.DoubleSide, vertexColors: true });
+  readonly material: THREE.MeshPhysicalMaterial;
 
   constructor(private figure: Figure) {
+    this.material = figure.hips;
     for (const side of [1, -1] as const) {
-      const cols = 28;
-      const rows = 46;
+      const [cols, rows] = fine ? [32, 72] : [20, 48];
       const sheet = new Sheet(cols, rows, true, 1, 3);
       for (let r = 0; r <= rows; r++) {
         const v = r / rows;
@@ -758,17 +1050,19 @@ export class Trousers {
         // Above the crotch each leg opens into half of the waist.
         const [bx, bz] = bodyAt(Math.max(y, 0.92));
         const leg = lerp(0.062, 0.1, smooth(y, 0.1, 0.85));
-        const stack = y < 0.2 ? Math.sin(y * 150) * 0.004 : 0;
+        
         for (let c = 0; c <= cols; c++) {
           const t = (c / cols) * Math.PI * 2;
           const i = sheet.id(c, r);
           const sin = Math.sin(t);
+          const behind = 0.5 - 0.5 * Math.cos(t);
+          const stack = crumple(t, y, 0.045, 1.4, side + 3) * (0.07 + near(y, 0.5, 0.08) * (0.5 + behind) + near(y, 0.15, 0.09) * 1.3 + near(y, 0.86, 0.08) * 0.9) * 0.009;
           const x = side * 0.097 + sin * (leg + stack);
-          const wx = side * bx * 0.5 + sin * (bx * 0.5 + 0.012);
+          const wx = side * bx * 0.5 + sin * (bx * 0.5 + 0.016);
           sheet.home[i * 3] = lerp(x, wx, hip);
           sheet.home[i * 3 + 1] = y;
-          sheet.home[i * 3 + 2] = lerp(Math.cos(t) * (leg * 1.08 + stack), Math.cos(t) * (bz + 0.008) * Math.sqrt(Math.max(0.05, 1 - ((wx / (bx + 0.014)) ** 2) * 0.86)), hip) - 0.002;
-          sheet.shade(i, v > 0.985 || (Math.abs(c - cols / 4) < 0.6 && side > 0) ? 0.86 : 1);
+          sheet.home[i * 3 + 2] = lerp(Math.cos(t) * (leg * 1.08 + stack), Math.sign(Math.cos(t)) * Math.abs(Math.cos(t)) ** 0.5 * (bz + 0.012) * Math.sqrt(Math.max(0.05, 1 - ((wx / (bx + 0.022)) ** 2) * 0.86)), hip) - 0.002;
+          sheet.shade(i, v > 0.985 || (Math.abs(c - cols / 4) < 0.6 && side > 0) ? 0.86 : (1 + THREE.MathUtils.clamp(stack * 24, -0.26, 0.08)) * (1 - 0.3 * Math.max(0, -side * sin) * smooth(y, 0.3, 0.8)));
         }
       }
       const y = (i: number) => sheet.home[i * 3 + 1];
@@ -808,6 +1102,5 @@ export class Trousers {
 
   dispose() {
     this.sheets.forEach((s) => s.geometry.dispose());
-    this.material.dispose();
   }
 }

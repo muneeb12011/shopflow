@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Cloth } from "./wardrobe";
 
-const SIZE = 512;
+const SIZE = 256;
 
 function paint(draw: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement("canvas");
@@ -9,7 +9,7 @@ function paint(draw: (ctx: CanvasRenderingContext2D) => void) {
   draw(canvas.getContext("2d")!);
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 8;
+  texture.anisotropy = 4;
   return texture;
 }
 
@@ -52,34 +52,52 @@ const finish: Record<Cloth, Partial<THREE.MeshPhysicalMaterialParameters>> = {
   leather: { roughness: 0.38, clearcoat: 0.55, clearcoatRoughness: 0.28 },
   nylon: { roughness: 0.44, clearcoat: 0.12, clearcoatRoughness: 0.5 },
   denim: { roughness: 0.92 },
-  canvas: { roughness: 0.82, sheen: 0.2 },
+  canvas: { roughness: 0.86, sheen: 0.08 },
 };
 
-/** A cloth material with its weave drawn in code, so any product colour can have any fabric. */
-export function makeFabric(cloth: Cloth, color: string, repeat: [number, number] = [2, 2]) {
+const drawn = new Map<Cloth, { map: THREE.CanvasTexture; bump: THREE.CanvasTexture }>();
+
+/** Drawing a weave is slow, so each is drawn once in pale grey and tinted for every colour. */
+function weaveOf(cloth: Cloth) {
+  const ready = drawn.get(cloth);
+  if (ready) return ready;
   const weave = weaves[cloth];
   const map = paint((ctx) => {
-    ctx.fillStyle = color;
+    ctx.fillStyle = cloth === "windowpane" ? "#a8a8a8" : "#eeeeee";
     ctx.fillRect(0, 0, SIZE, SIZE);
     if (cloth === "windowpane") {
-      ctx.fillStyle = "rgba(190,208,240,.55)";
-      ctx.fillRect(0, 250, SIZE, 7);
-      ctx.fillRect(250, 0, 7, SIZE);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 125, SIZE, 3.5);
+      ctx.fillRect(125, 0, 3.5, SIZE);
     }
-    grain(ctx, weave.amount, weave.at);
+    grain(ctx, weave.amount * 1.5, weave.at);
   });
   map.colorSpace = THREE.SRGBColorSpace;
-  const bumpMap = paint((ctx) => {
+  const bump = paint((ctx) => {
     ctx.fillStyle = "#808080";
     ctx.fillRect(0, 0, SIZE, SIZE);
     grain(ctx, 70, weave.at);
   });
-  map.repeat.set(...repeat);
-  bumpMap.repeat.set(...repeat);
+  const made = { map, bump };
+  drawn.set(cloth, made);
+  return made;
+}
+
+/** A cloth material: any fabric in any colour. The textures are shared, so only the material is disposed. */
+export function makeFabric(cloth: Cloth, color: string, repeat: [number, number] = [2, 2]) {
+  const { map, bump } = weaveOf(cloth);
+  const share = (texture: THREE.Texture) => {
+    const own = texture.clone();
+    own.repeat.set(...repeat);
+    return own;
+  };
+  const tint = new THREE.Color(color);
+  if (cloth === "windowpane") tint.multiplyScalar(2.3);
   return new THREE.MeshPhysicalMaterial({
-    map,
-    bumpMap,
-    bumpScale: weave.bump,
+    map: share(map),
+    bumpMap: share(bump),
+    color: tint,
+    bumpScale: weaves[cloth].bump,
     side: THREE.DoubleSide,
     vertexColors: true,
     sheenColor: new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.35),
