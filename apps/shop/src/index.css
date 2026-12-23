@@ -1,0 +1,217 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Sky by day, velvet by night. Vermilion is the only action colour. */
+:root {
+  --ground: #d5dff2;
+  --surface: #e7edf9;
+  --ink: #3a0518;
+  --soft: #6e3347;
+  --line: #3a051833;
+  --accent: #ff4314;
+  --on-accent: #3a0518;
+  color-scheme: light;
+}
+.dark {
+  --ground: #26030f;
+  --surface: #3a0a1b;
+  --ink: #dbe5f7;
+  --soft: #c79dad;
+  --line: #dbe5f733;
+  --accent: #ff5a2e;
+  --on-accent: #26030f;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --font-display: "Anybody Variable", "Arial Black", sans-serif;
+}
+
+@layer base {
+  html {
+    background: var(--ground);
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-ground font-sans text-ink antialiased;
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    overflow-x: clip;
+  }
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-stretch: 100%;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  a, button { -webkit-tap-highlight-color: transparent; }
+  button, select, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+  img { display: block; }
+}
+
+@layer components {
+  .wrap {
+    width: 100%;
+    max-width: 88rem;
+    margin-inline: auto;
+    padding-inline: clamp(1.125rem, 4vw, 3.5rem);
+  }
+
+  /* The motif: every action and price is a cut length of ribbon. */
+  .ribbon {
+    --notch: 0.8em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6em;
+    min-height: 3.25rem;
+    padding: 0.7em calc(1.3em + var(--notch)) 0.7em 1.3em;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 700;
+    line-height: 1.1;
+    clip-path: polygon(0 0, 100% 0, calc(100% - var(--notch)) 50%, 100% 100%, 0 100%);
+    transition: clip-path 0.45s cubic-bezier(0.2, 1.4, 0.4, 1), padding 0.45s cubic-bezier(0.2, 1.4, 0.4, 1), background-color 0.2s;
+  }
+  .ribbon:is(a, button):not(:disabled):hover {
+    --notch: 1.5em;
+  }
+  .ribbon:is(a, button):active { translate: 0 1px; }
+  .ribbon:disabled { opacity: 0.55; }
+  /* clip-path would cut the outline off, so focus draws a line inside instead. */
+  .ribbon:focus-visible {
+    outline: 3px solid var(--on-accent);
+    outline-offset: -7px;
+  }
+  .ribbon-ink { background: var(--ink); color: var(--ground); }
+  .ribbon-ink:focus-visible { outline-color: var(--ground); }
+  .ribbon-tag {
+    --notch: 0.45em;
+    min-height: 0;
+    padding: 0.35em calc(0.7em + var(--notch)) 0.35em 0.7em;
+  }
+
+  .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    transition: background-color 0.2s, color 0.2s;
+  }
+  .icon-btn:hover { background: var(--ink); color: var(--ground); }
+
+  .link {
+    background: linear-gradient(currentColor, currentColor) 0 100% / 100% 2px no-repeat;
+    padding-bottom: 2px;
+    font-weight: 600;
+    transition: background-size 0.45s cubic-bezier(0.7, 0, 0.2, 1);
+  }
+  .link:hover { background-size: 0 2px; background-position: 100% 100%; }
+  .nav-link {
+    background: linear-gradient(var(--accent), var(--accent)) 0 100% / 0 4px no-repeat;
+    padding-block: 0.6rem;
+    font-weight: 600;
+    transition: background-size 0.4s cubic-bezier(0.7, 0, 0.2, 1);
+  }
+  .nav-link:hover, .nav-link[aria-current="page"] { background-size: 100% 4px; }
+
+  .field {
+    width: 100%;
+    min-height: 3.25rem;
+    padding: 0.75rem 1rem;
+    background: var(--surface);
+    border: 0;
+    border-bottom: 3px solid var(--ink);
+    color: var(--ink);
+    border-radius: 0;
+  }
+  .field::placeholder { color: var(--soft); opacity: 1; }
+  .field:focus-visible { outline-offset: 0; }
+
+  .flow-text { display: block; white-space: nowrap; font-family: var(--font-display); font-weight: 900; line-height: 0.95; letter-spacing: -0.015em; }
+  .flow-text > span { display: inline-block; will-change: font-stretch; }
+
+  /* Pictures unroll the way ribbon does: from one edge, with a little slack. */
+  .unroll { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); }
+  .unroll img { scale: 1.25; }
+  .unroll.is-in {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+    transition: clip-path 1s cubic-bezier(0.7, 0, 0.15, 1) var(--delay, 0s);
+  }
+  .unroll.is-in img {
+    scale: 1;
+    transition: scale 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) var(--delay, 0s);
+  }
+
+  .skeleton {
+    background: linear-gradient(100deg, var(--surface) 30%, var(--ground) 50%, var(--surface) 70%) 0 0 / 300% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+}
+
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@keyframes bag-catch {
+  0%, 100% { transform: none; }
+  25% { transform: scale(1.35, 0.7) translateY(5px); }
+  55% { transform: scale(0.85, 1.25) translateY(-5px); }
+  78% { transform: scale(1.08, 0.94); }
+}
+.bag-catch { animation: bag-catch 0.6s ease-out; }
+
+/* Page changes: the next page is pulled across like a length of cloth. */
+::view-transition-old(root) { animation: none; z-index: 0; }
+::view-transition-new(root) {
+  animation: pull 0.75s cubic-bezier(0.75, 0, 0.15, 1) both;
+  z-index: 1;
+}
+@keyframes pull {
+  from { clip-path: polygon(100% 0, 100% 0, 100% 50%, 100% 100%, 100% 100%, 118% 50%); }
+  to { clip-path: polygon(0 0, 100% 0, 100% 50%, 100% 100%, 0 100%, 0 50%); }
+}
+::view-transition-group(product-photo) {
+  animation-duration: 0.75s;
+  animation-timing-function: cubic-bezier(0.7, 0, 0.15, 1);
+  z-index: 2;
+}
+::view-transition-old(product-photo), ::view-transition-new(product-photo) {
+  width: 100%; height: 100%; object-fit: cover; overflow: clip;
+}
+/* Day and night: the other time of day opens out from the switch. */
+html.theme-shift::view-transition-new(root) { animation: dusk 0.9s cubic-bezier(0.6, 0, 0.2, 1) both; }
+@keyframes dusk {
+  from { clip-path: circle(0 at var(--tx, 100%) var(--ty, 0)); }
+  to { clip-path: circle(150vmax at var(--tx, 100%) var(--ty, 0)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+  /* FlowText measures its letters, and even an instant transition reports the old size. */
+  .flow-text, .flow-text * { transition: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

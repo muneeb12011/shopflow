@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ShopFlow</title>
+    <meta
+      name="description"
+      content="Electronics, fashion, sport, home, beauty and furniture, all on one ribbon."
+    />
+    <meta property="og:title" content="ShopFlow" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
+    <script>
+      // Set the theme before first paint so the page never flashes the wrong one.
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem("shopflow-theme"); } catch (e) {}
+        var dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.classList.toggle("dark", dark);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

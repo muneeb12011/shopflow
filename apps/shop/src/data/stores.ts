@@ -1,0 +1,38 @@
+export const stores = [
+  {
+    city: "Copenhagen",
+    country: "Denmark",
+    address: "Bredgade 24, 1260 Copenhagen K",
+    phone: "+45 33 12 45 67",
+    hours: "Mon–Sat 10:00–19:00 · Sun 11:00–17:00",
+    image: "https://images.unsplash.com/photo-1497366216548-37526070297c?w=800",
+    description: "Our original showroom, where it all began. Four floors of curated furniture, lighting, and objects.",
+  },
+  {
+    city: "Stockholm",
+    country: "Sweden",
+    address: "Biblioteksgatan 12, 114 46 Stockholm",
+    phone: "+46 8 660 12 34",
+    hours: "Mon–Fri 10:00–18:00 · Sat 10:00–17:00 · Sun Closed",
+    image: "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=800",
+    description: "A more intimate space focused on our Scandinavian furniture collection and bespoke commissions.",
+  },
+  {
+    city: "Amsterdam",
+    country: "Netherlands",
+    address: "Keizersgracht 313, 1016 EE Amsterdam",
+    phone: "+31 20 627 89 10",
+    hours: "Mon–Sat 11:00–19:00 · Sun 12:00–17:00",
+    image: "https://images.unsplash.com/photo-1524484485831-a92ffc0de03f?w=800",
+    description: "Set in a historic canal house, our Amsterdam gallery showcases lighting installations and art objects.",
+  },
+  {
+    city: "London",
+    country: "United Kingdom",
+    address: "27 Chiltern Street, Marylebone W1U 7PA",
+    phone: "+44 20 7935 6789",
+    hours: "Mon–Sat 10:00–18:00 · Sun 11:00–16:00",
+    image: "https://images.unsplash.com/photo-1449247709967-d4461a6a6103?w=800",
+    description: "Our London home in the heart of Marylebone, featuring the full ShopFlow range and seasonal installations.",
+  },
+];

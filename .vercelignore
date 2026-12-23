@@ -1,17 +1,5 @@
-# all node_modules
 node_modules
-**/node_modules
-node_modules/.pnpm
-
-# unused artifacts
-artifacts/mockup-sandbox
-
-agents
-
-# misc
-.git
-*.log
+dist
 .env
 .env.*
-.DS_Store
-Thumbs.db
+*.log

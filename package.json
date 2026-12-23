@@ -1,25 +1,20 @@
 {
-  "name": "workspace",
-  "version": "0.0.0",
+  "name": "shopflow",
+  "version": "1.0.0",
   "license": "MIT",
   "private": true,
+  "packageManager": "pnpm@10.33.0",
   "engines": {
-    "node": "22.x"
+    "node": "22.x || 24.x"
   },
   "scripts": {
-    "preinstall": "node -e \"const fs=require('fs');['package-lock.json','yarn.lock'].forEach(f=>{try{fs.unlinkSync(f)}catch(e){}});\"",
-    "build": "pnpm run typecheck && pnpm -r --if-present run build",
-    "typecheck:libs": "tsc --build",
-    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
+    "dev": "pnpm --parallel --filter \"./apps/*\" run dev",
+    "build": "pnpm --filter \"./apps/*\" run build",
+    "typecheck": "tsc --build && pnpm --filter \"./apps/*\" run typecheck",
+    "db:push": "pnpm --filter @shopflow/db run push",
+    "db:seed": "pnpm --filter @shopflow/db run seed"
   },
   "devDependencies": {
-    "drizzle-kit": "^0.31.9",
-    "prettier": "^3.8.1",
     "typescript": "~5.9.2"
-  },
-  "dependencies": {
-    "dotenv": "^17.4.1",
-    "pg": "^8.20.0",
-    "serverless-http": "^4.0.0"
   }
 }
