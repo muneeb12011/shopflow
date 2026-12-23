@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { gesture, routineFor, type Kind } from "./dressing";
 import { Figure, poses, type Hands, type Pose } from "./figure";
 import { Garment, Trousers } from "./garment";
+import { release, studio } from "@/lib/studio";
 import type { Wearable } from "./wardrobe";
 
 export type Move = "strut" | "spin" | "jump" | "pose";
@@ -17,24 +18,6 @@ interface Change {
   layer: "base" | "top";
 }
 
-/** Big soft lamps round the figure, seen only as light and reflections. */
-function studio() {
-  const room = new THREE.Scene();
-  room.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), new THREE.MeshBasicMaterial({ color: "#6f6a68", side: THREE.BackSide })));
-  const lamp = (w: number, h: number, x: number, y: number, z: number, power: number, color = "#ffffff") => {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide }));
-    mesh.position.set(x, y, z);
-    mesh.lookAt(0, 0, 0);
-    room.add(mesh);
-  };
-  lamp(5, 6, -6, 3, 4, 7, "#fff3e4");
-  lamp(1.4, 7, 6, 1.5, 2, 5, "#e8efff");
-  lamp(6, 3, 0, 7, -1, 5);
-  lamp(2, 6, 4, 2, -6, 8, "#eef3ff");
-  lamp(2, 6, -5, 2, -5, 4);
-  return room;
-}
-
 /** A wooden hanger that brings each jacket in and leaves without it. */
 function makeHanger() {
   const group = new THREE.Group();
@@ -46,14 +29,6 @@ function makeHanger() {
   group.traverse((o) => (o.castShadow = true));
   group.visible = false;
   return group;
-}
-
-function release(root: THREE.Object3D) {
-  root.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    o.geometry.dispose();
-    (o.material as THREE.Material).dispose();
-  });
 }
 
 /** The room, the figure and whatever it is wearing. Knows nothing about React. */
