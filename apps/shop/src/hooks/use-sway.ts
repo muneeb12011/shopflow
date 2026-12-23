@@ -12,6 +12,9 @@ export function useSway(ref: RefObject<HTMLElement | null>) {
     let y = window.scrollY;
     let frame = 0;
     let last = 0;
+    let visible = false;
+    const viewer = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting), { rootMargin: "20%" });
+    viewer.observe(el);
     const tick = (now: number) => {
       const delta = Math.min(0.03, (now - last) / 1000 || 0.016);
       last = now;
@@ -26,8 +29,10 @@ export function useSway(ref: RefObject<HTMLElement | null>) {
       } else frame = requestAnimationFrame(tick);
     };
     const onScroll = () => {
-      push = Math.max(-90, Math.min(90, push + (window.scrollY - y) * 0.9));
+      const moved = window.scrollY - y;
       y = window.scrollY;
+      if (!visible) return;
+      push = Math.max(-90, Math.min(90, push + moved * 0.9));
       if (!frame) {
         last = performance.now();
         frame = requestAnimationFrame(tick);
@@ -35,6 +40,7 @@ export function useSway(ref: RefObject<HTMLElement | null>) {
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      viewer.disconnect();
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
     };

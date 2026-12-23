@@ -286,6 +286,7 @@ export default function ProductRibbon({ products, track, categories, catalogue, 
     let restZ = 12.6;
     let inside = -2;
     let dived = -1;
+    const stretches: string[] = [];
     const centre = { x: 0, y: 0 };
     const spot = new THREE.Vector3();
     const root = document.documentElement;
@@ -375,7 +376,9 @@ export default function ProductRibbon({ products, track, categories, catalogue, 
         axis(TUNNEL_START - i * WORLD_DEPTH - WORD_DEPTH, centre);
         spot.set(centre.x, centre.y, TUNNEL_START - i * WORLD_DEPTH - WORD_DEPTH).project(camera);
         word.style.transform = `translate(${((spot.x * w) / 2).toFixed(1)}px, ${((-spot.y * h) / 2).toFixed(1)}px) translate(-50%,-50%) scale(${(size / 100).toFixed(4)})`;
-        word.style.fontStretch = `${THREE.MathUtils.clamp(150 - gap * 11, 60, 125).toFixed(1)}%`;
+        // A new width means new layout, so it changes in steps too small to see.
+        const stretch = `${Math.round(THREE.MathUtils.clamp(150 - gap * 11, 60, 125) / 2) * 2}%`;
+        if (stretches[i] !== stretch) word.style.fontStretch = stretches[i] = stretch;
       });
       // Setting a root variable restyles the whole page, so only while it is really changing.
       if (dive !== dived) root.style.setProperty("--dive", dive.toFixed(4));
@@ -565,7 +568,7 @@ export default function ProductRibbon({ products, track, categories, catalogue, 
               ref={(node: HTMLAnchorElement | null) => { words.current[i] = node; }}
               href={`/products?category=${c.slug}`}
               onFocus={(e) => e.currentTarget.matches(":focus-visible") && flyTo(i)}
-              className="ribbon absolute left-1/2 top-1/2 whitespace-nowrap font-display text-[100px] font-black! leading-none tracking-tight opacity-0 [--notch:.35em]! [padding:.16em_.7em_.2em_.35em]! [transition:none]!"
+              className="ribbon absolute left-1/2 top-1/2 whitespace-nowrap font-display text-[100px] font-black! leading-none tracking-tight opacity-0 [contain:layout_style] [--notch:.35em]! [padding:.16em_.7em_.2em_.35em]! [transition:none]!"
               style={{ background: worldOf(c.name).bg, color: worldOf(c.name).fg, outlineColor: worldOf(c.name).fg }}
             >
               {c.name}
