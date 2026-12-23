@@ -2,6 +2,7 @@ import { useListCategories, useListProducts, type Category, type Product } from 
 import { motion } from "framer-motion";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
+import { DressUp } from "@/components/dress-up";
 import { FlingDeck } from "@/components/fling-deck";
 import { FlowText } from "@/components/flow-text";
 import { Layout } from "@/components/layout";
@@ -135,6 +136,8 @@ export default function Home() {
       {!rides && products && shelves.length > 0 && <Bands categories={shelves} products={products} />}
 
       {favourites.length > 0 && <FlingDeck products={favourites} />}
+
+      {products && <DressUp products={products} title="Get dressed" />}
 
       {(isLoading || fresh.length > 0) && (
         <section className="relative bg-ground py-20 md:py-28">

@@ -2,7 +2,7 @@ import {
   getGetProductQueryKey, getGetRelatedProductsQueryKey, useGetProduct, useGetRelatedProducts, type Product,
 } from "@shopflow/api-client";
 import { useQueryClient } from "@tanstack/react-query";
-import { Heart, Minus, Plus, Star } from "lucide-react";
+import { Heart, Minus, Plus, Shirt, Star } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { Link, useParams } from "wouter";
 import { Layout } from "@/components/layout";
@@ -14,6 +14,7 @@ import { useAddToBag } from "@/hooks/use-add-to-bag";
 import { useSaved } from "@/hooks/use-saved";
 import { discountPercent, formatCurrency } from "@/lib/format";
 import { slugify, worldOf } from "@/lib/worlds";
+import { wearableOf } from "@/fitting/wardrobe";
 import NotFound from "./not-found";
 
 const ClothPhoto = lazy(() => import("@/components/cloth-photo"));
@@ -94,10 +95,10 @@ function Detail({ product, related }: { product: Product; related: Product[] }) 
           <h1 className="mt-6 text-[clamp(2.7rem,5.6vw,5.75rem)] font-black leading-[0.9]">{product.name}</h1>
           <p className="mt-6 max-w-lg text-xl leading-snug">{product.description.replace(/\.?$/, ".")}</p>
 
-          <p className="mt-5 flex items-center gap-2">
+          {product.reviewCount > 0 && <p className="mt-5 flex items-center gap-2">
             <Star size={19} fill="currentColor" className="text-accent" aria-hidden />
             <span><strong className="tabular-nums">{product.rating}</strong> from {product.reviewCount.toLocaleString("en-US")} reviews</span>
-          </p>
+          </p>}
 
           <div className="mt-9 flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="ribbon ribbon-tag font-display text-[clamp(1.9rem,3.4vw,3rem)]" style={{ background: world.bg, color: world.fg }}>
@@ -124,6 +125,9 @@ function Detail({ product, related }: { product: Product; related: Product[] }) 
             </button>
           </div>
 
+          {wearableOf(product) && (
+            <Link href={`/fitting-room?wear=${product.id}`} className="ribbon ribbon-ink mt-4 self-start text-lg"><Shirt size={20} aria-hidden /> Try it on</Link>
+          )}
           {product.inStock && product.stockCount < 15 && <p className="mt-4 font-semibold">Only {product.stockCount} left.</p>}
           <p className="mt-9 max-w-md border-t border-line pt-5 text-soft">Free delivery over $500. Thirty days to send it back. Five-year warranty.</p>
         </div>

@@ -1,0 +1,110 @@
+[
+  {
+    "was": "Classic White Sneakers",
+    "name": "Retro Running Sneakers",
+    "description": "White mesh and suede with orange trim and a visible air heel",
+    "image_url": "https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?w=400"
+  },
+  {
+    "was": "Denim Jacket",
+    "name": "Denim Jacket",
+    "description": "Dark raw denim with contrast stitching and a tan corduroy collar",
+    "image_url": "https://images.unsplash.com/photo-1611312449408-fcece27cdbb7?w=400"
+  },
+  {
+    "was": "Silk Evening Gown",
+    "name": "Red Evening Gown",
+    "description": "Sleeveless floor-length gown with a full, sweeping skirt",
+    "image_url": "https://images.unsplash.com/photo-1595777457583-95e059d581b8?w=400"
+  },
+  {
+    "was": "Mechanical Keyboard",
+    "name": "Mechanical Keyboard",
+    "description": "Compact mechanical keyboard with dark keycaps and two orange accents",
+    "image_url": "https://images.unsplash.com/photo-1618384887929-16ec33fab9ef?w=400"
+  },
+  {
+    "was": "Cycling Helmet",
+    "name": "Cycling Helmet",
+    "description": "Lightweight vented helmet for fast road riding",
+    "image_url": "https://images.unsplash.com/photo-1541625602330-2277a4c46182?w=400"
+  },
+  {
+    "was": "Dumbbells Set 20kg",
+    "name": "Dumbbells Set 20kg",
+    "description": "Four 5 kg rubber hex dumbbells with knurled chrome handles",
+    "image_url": "https://images.unsplash.com/photo-1638536532686-d610adfc8e5c?w=400"
+  },
+  {
+    "was": "Throw Blanket",
+    "name": "Linen Bedding Set",
+    "description": "Washed white linen duvet cover with matching pillowcases",
+    "image_url": "https://images.unsplash.com/photo-1617325247661-675ab4b64ae2?w=400"
+  },
+  {
+    "was": "Wall Art Print Set",
+    "name": "Gallery Wall Print Set",
+    "description": "A mix of framed botanical and graphic prints for one wall",
+    "image_url": "https://images.unsplash.com/photo-1513519245088-0e12902e5a38?w=400"
+  },
+  {
+    "was": "Aromatherapy Diffuser",
+    "name": "Amber Essential Oil",
+    "description": "Essential oil blend in an amber glass bottle with a dropper",
+    "image_url": "https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?w=400"
+  },
+  {
+    "was": "Face Roller Jade",
+    "name": "Rose Quartz Face Roller",
+    "description": "Double-ended rose quartz roller with a matching gua sha stone",
+    "image_url": "https://images.unsplash.com/photo-1600428853876-fb5a850b444f?w=400"
+  },
+  {
+    "was": "Perfume Collection",
+    "name": "Floral Eau de Parfum",
+    "description": "Rose-led eau de parfum in a clear glass bottle",
+    "image_url": "https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=400"
+  },
+  {
+    "was": "Hair Care Gift Set",
+    "name": "Bamboo Fibre Shampoo",
+    "description": "Strengthening shampoo with bamboo fibre, for weak and brittle hair",
+    "image_url": "https://images.unsplash.com/photo-1535585209827-a15fcdbc4c2d?w=400"
+  },
+  {
+    "was": "Bookshelf Ladder",
+    "name": "Wall-to-Wall Bookcase",
+    "description": "Floor-to-ceiling open shelving in warm natural wood",
+    "image_url": "https://images.unsplash.com/photo-1594620302200-9a762244a156?w=400"
+  },
+  {
+    "was": "Coffee Table",
+    "name": "Hairpin Coffee Table",
+    "description": "Solid wood top on slim black hairpin legs",
+    "image_url": "https://images.unsplash.com/photo-1581428982868-e410dd047a90?w=400"
+  },
+  {
+    "was": "Resistance Bands Set",
+    "name": "Slam Ball",
+    "description": "Textured rubber medicine ball for slams, throws and push-ups",
+    "image_url": "https://images.unsplash.com/photo-1598632640487-6ea4a4e8b963?w=400"
+  },
+  {
+    "was": "Vitamin C Serum",
+    "name": "Fragrance-Free Body Lotion",
+    "description": "Light daily body lotion in a soft white tube",
+    "image_url": "https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=400"
+  },
+  {
+    "was": "Lip Gloss Collection",
+    "name": "Red Lip Duo",
+    "description": "One gloss and one lipstick in matching bright reds",
+    "image_url": "https://images.unsplash.com/photo-1586495777744-4413f21062fa?w=400"
+  },
+  {
+    "was": "Oak Dining Table",
+    "name": "Velvet Dining Set",
+    "description": "Long dining table with green velvet chairs on gold legs",
+    "image_url": "https://images.unsplash.com/photo-1617806118233-18e1de247200?w=400"
+  }
+]

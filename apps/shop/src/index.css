@@ -160,6 +160,14 @@
   /* Product photos hang from their top edge and swing with the scroll. */
   .pegged { transform-origin: 50% 0; transform: perspective(900px) rotateX(calc(var(--sway, 0deg) * var(--loose, 1))); }
 
+  /* Words dropped onto a line one after another. */
+  .pegged-word { transform-origin: 50% -0.3em; animation: drop-in 1.5s cubic-bezier(0.3, 0, 0.3, 1) calc(0.25s + var(--n) * 0.07s) both; }
+
+  /* Hung from a hook: arrives swinging, swings again when touched. */
+  .hung { transform-origin: 50% 0.5rem; animation: swing 1.6s cubic-bezier(0.3, 0, 0.3, 1) both; transition: translate 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  .hung:hover { animation-name: swing-again; }
+  .hung.is-on { translate: 0 0.6rem; }
+
   /* Pictures unroll the way ribbon does: from one edge, with a little slack. */
   .unroll { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); }
   .unroll img { scale: 1.25; }
@@ -179,6 +187,15 @@
 }
 
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@keyframes drop-in {
+  from { transform: translateY(-110vh) rotate(-30deg); } 38% { transform: rotate(16deg); } 58% { transform: rotate(-9deg); } 78% { transform: rotate(4deg); } to { transform: none; }
+}
+@keyframes swing {
+  from { transform: rotate(-26deg); } 25% { transform: rotate(15deg); } 50% { transform: rotate(-8deg); } 75% { transform: rotate(3deg); } to { transform: none; }
+}
+@keyframes swing-again {
+  0%, 100% { transform: none; } 18% { transform: rotate(-13deg); } 42% { transform: rotate(9deg); } 66% { transform: rotate(-5deg); } 85% { transform: rotate(2deg); }
+}
 @keyframes bag-catch {
   0%, 100% { transform: none; }
   25% { transform: scale(1.35, 0.7) translateY(5px); }

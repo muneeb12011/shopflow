@@ -5,7 +5,8 @@ import { FlowText } from "./flow-text";
 import { Navbar } from "./navbar";
 
 const about = [
-  { label: "Our story", href: "/our-story" },
+  { label: "Fitting room", href: "/fitting-room" },
+  { label: "About", href: "/about" },
   { label: "Journal", href: "/journal" },
   { label: "Stores", href: "/stores" },
   { label: "Contact", href: "/contact" },

@@ -96,8 +96,8 @@
   },
   {
     "category": "sports",
-    "name": "Resistance Bands Set",
-    "description": "Set of 5 resistance bands for full body workout",
+    "name": "Slam Ball",
+    "description": "Textured rubber medicine ball for slams, throws and push-ups",
     "price": 34.99,
     "original_price": 44.99,
     "image_url": "https://images.unsplash.com/photo-1598632640487-6ea4a4e8b963?w=400",
@@ -153,8 +153,8 @@
   },
   {
     "category": "beauty",
-    "name": "Vitamin C Serum",
-    "description": "Brightening vitamin C serum for glowing skin",
+    "name": "Fragrance-Free Body Lotion",
+    "description": "Light daily body lotion in a soft white tube",
     "price": 68.99,
     "original_price": 89.99,
     "image_url": "https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=400",
@@ -172,8 +172,8 @@
   },
   {
     "category": "beauty",
-    "name": "Lip Gloss Collection",
-    "description": "Set of 6 moisturizing lip glosses",
+    "name": "Red Lip Duo",
+    "description": "One gloss and one lipstick in matching bright reds",
     "price": 24.99,
     "original_price": 34.99,
     "image_url": "https://images.unsplash.com/photo-1586495777744-4413f21062fa?w=400",
@@ -210,8 +210,8 @@
   },
   {
     "category": "furniture",
-    "name": "Oak Dining Table",
-    "description": "Solid oak dining table seats 6 people",
+    "name": "Velvet Dining Set",
+    "description": "Long dining table with green velvet chairs on gold legs",
     "price": 749.99,
     "original_price": 999.99,
     "image_url": "https://images.unsplash.com/photo-1617806118233-18e1de247200?w=400",
@@ -268,10 +268,10 @@
   {
     "category": "electronics",
     "name": "Mechanical Keyboard",
-    "description": "RGB backlit mechanical keyboard with Cherry MX switches",
+    "description": "Compact mechanical keyboard with dark keycaps and two orange accents",
     "price": 129.99,
     "original_price": 159.99,
-    "image_url": "https://images.unsplash.com/photo-1541140532154-b024d705b90a?w=400",
+    "image_url": "https://images.unsplash.com/photo-1618384887929-16ec33fab9ef?w=400",
     "rating": 4.6,
     "review_count": 987,
     "in_stock": true,
@@ -324,8 +324,8 @@
   },
   {
     "category": "fashion",
-    "name": "Classic White Sneakers",
-    "description": "Minimalist white leather sneakers for everyday style",
+    "name": "Retro Running Sneakers",
+    "description": "White mesh and suede with orange trim and a visible air heel",
     "price": 89.99,
     "original_price": 119.99,
     "image_url": "https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?w=400",
@@ -344,10 +344,10 @@
   {
     "category": "fashion",
     "name": "Denim Jacket",
-    "description": "Classic washed denim jacket with vintage look",
+    "description": "Dark raw denim with contrast stitching and a tan corduroy collar",
     "price": 69.99,
     "original_price": 89.99,
-    "image_url": "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?w=400",
+    "image_url": "https://images.unsplash.com/photo-1611312449408-fcece27cdbb7?w=400",
     "rating": 4.3,
     "review_count": 567,
     "in_stock": true,
@@ -362,11 +362,11 @@
   },
   {
     "category": "fashion",
-    "name": "Silk Evening Gown",
-    "description": "Elegant floor-length silk gown for special occasions",
+    "name": "Red Evening Gown",
+    "description": "Sleeveless floor-length gown with a full, sweeping skirt",
     "price": 249.99,
     "original_price": 349.99,
-    "image_url": "https://images.unsplash.com/photo-1566174053879-31528523f8ae?w=400",
+    "image_url": "https://images.unsplash.com/photo-1595777457583-95e059d581b8?w=400",
     "rating": 4.8,
     "review_count": 312,
     "in_stock": true,
@@ -401,10 +401,10 @@
   {
     "category": "sports",
     "name": "Cycling Helmet",
-    "description": "Aerodynamic road cycling helmet with MIPS protection",
+    "description": "Lightweight vented helmet for fast road riding",
     "price": 119.99,
     "original_price": 149.99,
-    "image_url": "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400",
+    "image_url": "https://images.unsplash.com/photo-1541625602330-2277a4c46182?w=400",
     "rating": 4.5,
     "review_count": 543,
     "in_stock": true,
@@ -420,7 +420,7 @@
   {
     "category": "sports",
     "name": "Dumbbells Set 20kg",
-    "description": "Adjustable rubber-coated dumbbell set for home gym",
+    "description": "Four 5 kg rubber hex dumbbells with knurled chrome handles",
     "price": 149.99,
     "original_price": 199.99,
     "image_url": "https://images.unsplash.com/photo-1638536532686-d610adfc8e5c?w=400",
@@ -438,8 +438,8 @@
   },
   {
     "category": "home-living",
-    "name": "Throw Blanket",
-    "description": "Super soft chunky knit throw blanket for cozy evenings",
+    "name": "Linen Bedding Set",
+    "description": "Washed white linen duvet cover with matching pillowcases",
     "price": 49.99,
     "original_price": 69.99,
     "image_url": "https://images.unsplash.com/photo-1617325247661-675ab4b64ae2?w=400",
@@ -457,8 +457,8 @@
   },
   {
     "category": "home-living",
-    "name": "Wall Art Print Set",
-    "description": "Set of 3 minimalist botanical prints ready to frame",
+    "name": "Gallery Wall Print Set",
+    "description": "A mix of framed botanical and graphic prints for one wall",
     "price": 39.99,
     "original_price": 54.99,
     "image_url": "https://images.unsplash.com/photo-1513519245088-0e12902e5a38?w=400",
@@ -476,8 +476,8 @@
   },
   {
     "category": "home-living",
-    "name": "Aromatherapy Diffuser",
-    "description": "Ultrasonic essential oil diffuser with color changing LED",
+    "name": "Amber Essential Oil",
+    "description": "Essential oil blend in an amber glass bottle with a dropper",
     "price": 35.99,
     "original_price": 49.99,
     "image_url": "https://images.unsplash.com/photo-1608571423902-eed4a5ad8108?w=400",
@@ -495,11 +495,11 @@
   },
   {
     "category": "beauty",
-    "name": "Face Roller Jade",
-    "description": "Natural jade face roller for lymphatic drainage and glow",
+    "name": "Rose Quartz Face Roller",
+    "description": "Double-ended rose quartz roller with a matching gua sha stone",
     "price": 22.99,
     "original_price": 34.99,
-    "image_url": "https://images.unsplash.com/photo-1612817288484-6f916006741a?w=400",
+    "image_url": "https://images.unsplash.com/photo-1600428853876-fb5a850b444f?w=400",
     "rating": 4.5,
     "review_count": 1123,
     "in_stock": true,
@@ -514,8 +514,8 @@
   },
   {
     "category": "beauty",
-    "name": "Perfume Collection",
-    "description": "Luxury eau de parfum with floral and woody notes",
+    "name": "Floral Eau de Parfum",
+    "description": "Rose-led eau de parfum in a clear glass bottle",
     "price": 119.99,
     "original_price": 159.99,
     "image_url": "https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=400",
@@ -533,11 +533,11 @@
   },
   {
     "category": "beauty",
-    "name": "Hair Care Gift Set",
-    "description": "Complete shampoo conditioner and mask set for damaged hair",
+    "name": "Bamboo Fibre Shampoo",
+    "description": "Strengthening shampoo with bamboo fibre, for weak and brittle hair",
     "price": 54.99,
     "original_price": 74.99,
-    "image_url": "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=400",
+    "image_url": "https://images.unsplash.com/photo-1535585209827-a15fcdbc4c2d?w=400",
     "rating": 4.4,
     "review_count": 567,
     "in_stock": true,
@@ -552,8 +552,8 @@
   },
   {
     "category": "furniture",
-    "name": "Bookshelf Ladder",
-    "description": "Rustic 5-tier ladder bookshelf in solid pine wood",
+    "name": "Wall-to-Wall Bookcase",
+    "description": "Floor-to-ceiling open shelving in warm natural wood",
     "price": 179.99,
     "original_price": 229.99,
     "image_url": "https://images.unsplash.com/photo-1594620302200-9a762244a156?w=400",
@@ -590,11 +590,11 @@
   },
   {
     "category": "furniture",
-    "name": "Coffee Table",
-    "description": "Minimalist marble top coffee table with gold metal legs",
+    "name": "Hairpin Coffee Table",
+    "description": "Solid wood top on slim black hairpin legs",
     "price": 329.99,
     "original_price": 429.99,
-    "image_url": "https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=400",
+    "image_url": "https://images.unsplash.com/photo-1581428982868-e410dd047a90?w=400",
     "rating": 4.6,
     "review_count": 198,
     "in_stock": true,
@@ -605,6 +605,249 @@
       "coffee table",
       "marble",
       "furniture"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "White Pullover Hoodie",
+    "description": "Heavy brushed cotton hoodie with a kangaroo pocket and white drawcords",
+    "price": 74.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1620799140188-3b2a02fd9a77?w=400",
+    "rating": 4.8,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 60,
+    "is_featured": true,
+    "is_new": true,
+    "tags": [
+      "hoodie"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Terracotta Hoodie",
+    "description": "Relaxed clay-coloured hoodie with a funnel hood and black drawcords",
+    "price": 79.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1578768079052-aa76e52ff62e?w=400",
+    "rating": 4.7,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 45,
+    "is_featured": false,
+    "is_new": true,
+    "tags": [
+      "hoodie"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Grey Marl Hoodie",
+    "description": "Classic grey marl hoodie in soft loopback cotton",
+    "price": 69.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1556821840-3a63f95609a7?w=400",
+    "rating": 4.6,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 70,
+    "is_featured": false,
+    "is_new": true,
+    "tags": [
+      "hoodie"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Windowpane Three-Piece Suit",
+    "description": "Blue windowpane check jacket, waistcoat and trousers",
+    "price": 489.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1594938298603-c8148c4dae35?w=400",
+    "rating": 4.9,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 18,
+    "is_featured": true,
+    "is_new": true,
+    "tags": [
+      "suit"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Midnight Navy Suit",
+    "description": "Sharp two-button suit in deep navy, worn with a white shirt and striped tie",
+    "price": 429.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=400",
+    "rating": 4.8,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 24,
+    "is_featured": false,
+    "is_new": true,
+    "tags": [
+      "suit"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Royal Blue Suit Jacket",
+    "description": "Bright blue peak-lapel jacket with a pocket square",
+    "price": 259.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1688120320226-a73ed520c8b7?w=400",
+    "rating": 4.7,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 20,
+    "is_featured": false,
+    "is_new": true,
+    "tags": [
+      "suit",
+      "blazer"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Camel Wrap Coat",
+    "description": "Knee-length camel wool coat, tied at the waist with its own belt",
+    "price": 319.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1539533018447-63fcce2678e3?w=400",
+    "rating": 4.9,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 16,
+    "is_featured": true,
+    "is_new": true,
+    "tags": [
+      "coat"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Cream Wool Overcoat",
+    "description": "Single-breasted cream overcoat that falls to the knee",
+    "price": 349.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1638109879065-10b4a3bf0360?w=400",
+    "rating": 4.8,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 14,
+    "is_featured": false,
+    "is_new": true,
+    "tags": [
+      "coat"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Herringbone Wool Coat",
+    "description": "Black and white herringbone wool with notched lapels",
+    "price": 299.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1722858958066-97deb3471c89?w=400",
+    "rating": 4.7,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 17,
+    "is_featured": false,
+    "is_new": true,
+    "tags": [
+      "coat"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Cloud Puffer Jacket",
+    "description": "Oversized cream puffer with a high quilted collar",
+    "price": 189.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1678884399113-0a2b079a31f5?w=400",
+    "rating": 4.8,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 32,
+    "is_featured": true,
+    "is_new": true,
+    "tags": [
+      "jacket",
+      "puffer"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Black Quilted Jacket",
+    "description": "Slim, light and warm, with narrow quilted channels",
+    "price": 129.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1614031679232-0dae776a72ee?w=400",
+    "rating": 4.6,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 40,
+    "is_featured": false,
+    "is_new": true,
+    "tags": [
+      "jacket",
+      "puffer"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Olive Hooded Parka",
+    "description": "Weatherproof olive parka with four big flap pockets",
+    "price": 169.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1548883354-94bcfe321cbb?w=400",
+    "rating": 4.7,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 28,
+    "is_featured": false,
+    "is_new": true,
+    "tags": [
+      "jacket",
+      "parka"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "Copper Bomber Jacket",
+    "description": "Copper-coloured satin bomber with ribbed hem, cuffs and collar",
+    "price": 99.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?w=400",
+    "rating": 4.8,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 35,
+    "is_featured": false,
+    "is_new": true,
+    "tags": [
+      "jacket",
+      "bomber"
+    ]
+  },
+  {
+    "category": "fashion",
+    "name": "White Cotton T-Shirt",
+    "description": "Plain white crew neck in midweight cotton",
+    "price": 24.99,
+    "original_price": null,
+    "image_url": "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400",
+    "rating": 4.7,
+    "review_count": 0,
+    "in_stock": true,
+    "stock_count": 120,
+    "is_featured": false,
+    "is_new": true,
+    "tags": [
+      "t-shirt"
     ]
   }
 ]

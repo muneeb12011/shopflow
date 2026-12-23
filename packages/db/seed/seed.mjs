@@ -1,5 +1,6 @@
-// Fills an empty database with the demo catalogue. Safe to run again: products
-// that already exist (matched by name) are left alone and nothing is deleted.
+// Fills a database with the demo catalogue. Safe to run again: products that
+// already exist (matched by name) are left alone and nothing is deleted.
+// corrections.json renames early products whose photo and text did not match.
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 
@@ -16,6 +17,8 @@ const categories = [
 ];
 const products = JSON.parse(await readFile(new URL("./products.json", import.meta.url), "utf8"));
 
+const corrections = JSON.parse(await readFile(new URL("./corrections.json", import.meta.url), "utf8"));
+
 const client = new pg.Client({
   connectionString: url,
   ssl: /@?(localhost|127\.0\.0\.1)[:/]/.test(url) ? false : { rejectUnauthorized: false },
@@ -28,6 +31,15 @@ try {
       "insert into categories (name, slug) values ($1, $2) on conflict (slug) do nothing",
       [name, slug],
     );
+  }
+  let corrected = 0;
+  for (const c of corrections) {
+    const { rowCount } = await client.query(
+      `update products set name = $2, description = $3, image_url = $4, images = $5
+       where name = $1 and (name, description, image_url) is distinct from ($2, $3, $4)`,
+      [c.was, c.name, c.description, c.image_url, JSON.stringify([c.image_url])],
+    );
+    corrected += rowCount;
   }
   let added = 0;
   for (const p of products) {
@@ -47,7 +59,7 @@ try {
     added += rowCount;
   }
   await client.query("commit");
-  console.log(`Added ${added} products, ${products.length - added} were already there.`);
+  console.log(`Added ${added} products, ${products.length - added} were already there, ${corrected} rows corrected.`);
 } catch (err) {
   await client.query("rollback");
   throw err;

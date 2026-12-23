@@ -1,6 +1,6 @@
 import { useGetCart, useListCategories } from "@shopflow/api-client";
 import { AnimatePresence, motion } from "framer-motion";
-import { Menu, Moon, Search, ShoppingBag, Sun, X } from "lucide-react";
+import { Menu, Moon, Search, Shirt, ShoppingBag, Sun, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useTheme } from "@/hooks/use-theme";
@@ -37,7 +37,7 @@ export function Navbar() {
           ShopFlow
         </Link>
 
-        <nav aria-label="Shop" className="hidden items-center gap-7 lg:flex">
+        <nav aria-label="Shop" className="hidden items-center gap-5 lg:flex xl:gap-7">
           <Link href="/products" className="nav-link" aria-current={path === "/products" && !activeCategory ? "page" : undefined}>
             Everything
           </Link>
@@ -51,9 +51,11 @@ export function Navbar() {
               {c.name}
             </Link>
           ))}
+          <Link href="/about" className="nav-link" aria-current={path === "/about" ? "page" : undefined}>About</Link>
         </nav>
 
         <div className="-mr-2 flex items-center">
+          <Link href="/fitting-room" className="icon-btn" aria-label="Fitting room" title="Fitting room"><Shirt size={21} /></Link>
           <button type="button" className="icon-btn" aria-label="Search" onClick={() => setSearchOpen(true)}>
             <Search size={21} />
           </button>
@@ -116,7 +118,8 @@ export function Navbar() {
               );
             })}
             <div className="flex flex-wrap gap-x-6 gap-y-2 bg-ground px-5 py-4 font-semibold">
-              <Link href="/our-story">Our story</Link>
+              <Link href="/fitting-room">Fitting room</Link>
+              <Link href="/about">About</Link>
               <Link href="/journal">Journal</Link>
               <Link href="/stores">Stores</Link>
               <Link href="/contact">Contact</Link>

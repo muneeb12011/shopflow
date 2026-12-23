@@ -1,17 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
-import { Route, Router, Switch, type AroundNavHandler } from "wouter";
+import { Redirect, Route, Router, Switch, type AroundNavHandler } from "wouter";
 import { NoticeProvider } from "@/components/notice";
 import { RippleFilter } from "@/components/ripple";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { withTransition } from "@/lib/motion";
+import About from "@/pages/about";
 import ArticlePage from "@/pages/article";
 import Bag from "@/pages/bag";
 import Contact from "@/pages/contact";
+import FittingRoom from "@/pages/fitting-room";
 import Home from "@/pages/home";
 import Journal from "@/pages/journal";
 import NotFound from "@/pages/not-found";
-import OurStory from "@/pages/our-story";
 import ProductDetail from "@/pages/product-detail";
 import Products from "@/pages/products";
 import Stores from "@/pages/stores";
@@ -45,8 +46,10 @@ export default function App() {
                 <Route path="/" component={Home} />
                 <Route path="/products" component={Products} />
                 <Route path="/products/:id" component={ProductDetail} />
+                <Route path="/fitting-room" component={FittingRoom} />
                 <Route path="/cart" component={Bag} />
-                <Route path="/our-story" component={OurStory} />
+                <Route path="/about" component={About} />
+                <Route path="/our-story"><Redirect to="/about" replace /></Route>
                 <Route path="/journal" component={Journal} />
                 <Route path="/journal/:slug" component={ArticlePage} />
                 <Route path="/stores" component={Stores} />
