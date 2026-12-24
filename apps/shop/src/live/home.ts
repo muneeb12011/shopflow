@@ -236,8 +236,9 @@ export function bed(): Act {
   put(root, box(1.56, 0.78, 0.08, 0.03), fabric("#d9cdbb"), [0, 0.45, -0.97]);
   for (const x of [-0.68, 0.68]) for (const z of [-0.85, 0.85]) put(root, box(0.07, 0.08, 0.07, 0.01), oak, [x, 0.04, z]);
   put(root, box(1.42, 0.24, 1.82, 0.08, 8), paint("#fdfbf6", { roughness: 0.9 }), [0, 0.36, 0]);
-  const cols = 64;
-  const rows = 64;
+  const cols = 52;
+  const rows = 52;
+  let settled = false;
   const sheet = new THREE.PlaneGeometry(1, 1, cols, rows);
   const linen = put(root, sheet, fabric("#f3eee4"));
   (linen.material as THREE.MeshPhysicalMaterial).side = THREE.DoubleSide;
@@ -267,7 +268,9 @@ export function bed(): Act {
       const air = bump(t, 0.4, 2.7);
       const calm = ramp(t, 1.3, 3);
       const at = sheet.getAttribute("position") as THREE.BufferAttribute;
-      for (let j = 0; j <= rows; j++) {
+      // Once it lies flat there is nothing left to work out.
+      const flatNow = t > 3 && t < 8;
+      for (let j = 0; j <= rows && !(flatNow && settled); j++) {
         const v = j / rows; // 0 at the pillows
         for (let i = 0; i <= cols; i++) {
           const u = i / cols - 0.5;
@@ -291,8 +294,11 @@ export function bed(): Act {
           at.setXYZ(j * (cols + 1) + i, x, y, z);
         }
       }
-      at.needsUpdate = true;
-      sheet.computeVertexNormals();
+      if (!(flatNow && settled)) {
+        at.needsUpdate = true;
+        sheet.computeVertexNormals();
+      }
+      settled = flatNow;
       pillows.forEach(({ mesh, at: [x, y, z], lean }, k) => {
         const start = 2.7 + k * 0.5;
         const away = ramp(t, 7.7, 8.5);

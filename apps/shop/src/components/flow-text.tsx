@@ -28,6 +28,8 @@ export function FlowText({ text, as: Tag = "span", className = "", max, entrance
     const letters = [...el.querySelectorAll<HTMLElement>("[data-letter]")];
     const still = prefersStill();
     let width = 0;
+    /** What each letter was last set to. */
+    const shown = letters.map(() => 0);
     let centers: number[] = [];
     // Each letter's advance at the narrowest, normal and widest cut.
     let cuts: [number, number, number][] = [];
@@ -40,6 +42,7 @@ export function FlowText({ text, as: Tag = "span", className = "", max, entrance
     const fit = () => {
       const available = space();
       if (!available) return;
+      shown.fill(0);
       letters.forEach((l) => (l.style.fontStretch = "100%"));
       el.style.fontSize = "100px";
       const natural = letters.reduce((sum, l) => sum + l.offsetWidth, 0);
@@ -88,12 +91,17 @@ export function FlowText({ text, as: Tag = "span", className = "", max, entrance
     let pull = 0;
     let at = 0.5;
     const current = letters.map(() => (entrance ? MIN : 100));
+    let scrolled = 0;
+    const onScroll = () => (scrolled = performance.now());
+    window.addEventListener("scroll", onScroll, { passive: true });
 
     const tick = (now: number) => {
       if (!visible) return;
       frame = requestAnimationFrame(tick);
       if (!born) born = now;
       const age = (now - born) / 1000;
+      // Reshaping letters costs a layout, so they hold still while the page is moving.
+      if (age > 1.6 && now - scrolled < 120) return;
       pull += ((pointer === null ? 0 : 1) - pull) * 0.08;
       if (pointer !== null) at += (pointer - at) * 0.14;
 
@@ -116,6 +124,8 @@ export function FlowText({ text, as: Tag = "span", className = "", max, entrance
         const goal = clamp(low * raw[i]);
         const started = !entrance || age > i * 0.045;
         if (started) current[i] += (goal - current[i]) * 0.12;
+        if (Math.abs(current[i] - shown[i]) < 0.15) return;
+        shown[i] = current[i];
         letter.style.fontStretch = `${current[i].toFixed(1)}%`;
       });
     };
@@ -139,6 +149,7 @@ export function FlowText({ text, as: Tag = "span", className = "", max, entrance
       observer.disconnect();
       resize.disconnect();
       window.removeEventListener("pointermove", move);
+      window.removeEventListener("scroll", onScroll);
     };
   }, [text, max, entrance]);
 

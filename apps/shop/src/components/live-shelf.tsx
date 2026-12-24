@@ -1,15 +1,17 @@
 import type { Product } from "@shopflow/api-client";
-import { AnimatePresence, motion, useInView } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { liveOf } from "@/live/catalogue";
+import { useCalm } from "@/hooks/use-calm";
 import { formatCurrency } from "@/lib/format";
 import { prefersStill } from "@/lib/motion";
 import { worldOf } from "@/lib/worlds";
 import { FlowText } from "./flow-text";
 import { Photo } from "./photo";
 
-const LiveProduct = lazy(() => import("@/live/live-product"));
+const loadLiveProduct = () => import("@/live/live-product");
+const LiveProduct = lazy(loadLiveProduct);
 
 /** Products take turns showing what they do, starting with beauty. Each brings its own colour. */
 export function LiveShelf({ products, title }: { products: Product[]; title: string }) {
@@ -21,7 +23,7 @@ export function LiveShelf({ products, title }: { products: Product[]; title: str
     return Array.from({ length: longest }, (_, i) => lists.flatMap((l) => l[i] ?? [])).flat();
   }, [products]);
   const section = useRef<HTMLElement>(null);
-  const near = useInView(section, { once: true, margin: "60% 0px" });
+  const near = useCalm(section, loadLiveProduct);
   const [at, setAt] = useState(0);
   const [flat, setFlat] = useState(false);
   const still = prefersStill();

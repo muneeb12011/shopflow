@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Pace } from "@/lib/pace";
 import { release, studio } from "@/lib/studio";
 import { acts } from "./acts";
 import type { LiveName } from "./catalogue";
@@ -19,6 +20,10 @@ export class LiveStage {
   private next: { act: Act; ready: boolean } | null = null;
   /** Still being prepared for the graphics card, so it must not be thrown away yet. */
   private busy = new Set<Act>();
+  /** Asked for, but not built until the one on the floor has left, so nothing on screen freezes. */
+  private wanted: LiveName | null = null;
+  private pace: Pace;
+  private odd = false;
   private gone = false;
   private t = 0;
   /** 0 off the floor, 1 fully there. */
@@ -36,6 +41,7 @@ export class LiveStage {
   constructor(private host: HTMLElement, private still: boolean, room: string, private ended?: () => void) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 1.75));
+    this.pace = new Pace(this.renderer);
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -78,7 +84,15 @@ export class LiveStage {
   /** Puts another product on the floor once its graphics are ready, in a room of its own colour. */
   show(name: LiveName, room: string) {
     this.room.set(room);
-    const act = acts[name]();
+    this.wanted = name;
+    if (this.next) this.drop(this.next.act);
+    this.next = null;
+    if (!this.act || !this.running) this.build();
+  }
+
+  private build() {
+    const act = acts[this.wanted!]();
+    this.wanted = null;
     act.root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const material = [o.material].flat()[0] as THREE.MeshPhysicalMaterial;
@@ -90,7 +104,6 @@ export class LiveStage {
     act.root.visible = false;
     this.scene.add(act.root);
     const next = { act, ready: this.still };
-    if (this.next) this.drop(this.next.act);
     this.next = next;
     if (this.still) {
       this.swap();
@@ -146,6 +159,7 @@ export class LiveStage {
   /** Stops the clock at one moment and draws it. */
   freeze(t: number) {
     this.stop();
+    if (this.wanted) this.build();
     if (this.next) this.swap();
     this.here = 1;
     (this.scene.background as THREE.Color).copy(this.room);
@@ -169,12 +183,18 @@ export class LiveStage {
   private tick = (now: number) => {
     if (!this.running) return;
     this.frame = requestAnimationFrame(this.tick);
-    const delta = Math.min(0.05, (now - this.last) / 1000);
+    const passed = (now - this.last) / 1000;
+    const delta = Math.min(0.05, passed);
+    if (this.pace.tick(passed)) this.fit();
     this.last = now;
     this.clock += delta;
-    if (this.next?.ready) {
-      this.here -= delta * 5;
-      if (this.here <= 0 || !this.act) this.swap();
+    if (this.wanted || this.next) {
+      this.here = Math.max(0, this.here - delta * 5);
+      if (this.here === 0 || !this.act) {
+        if (this.act) this.act.root.visible = false;
+        if (this.wanted) this.build();
+        else if (this.next?.ready) this.swap();
+      }
     } else this.here = Math.min(1, this.here + delta * 2.4);
     (this.scene.background as THREE.Color).lerp(this.room, Math.min(1, delta * 7));
     if (this.act) {
@@ -200,14 +220,23 @@ export class LiveStage {
     root.rotation.y = (view.yaw ?? 0) + this.yaw + Math.sin(this.clock * 0.45) * 0.09;
     const size = THREE.MathUtils.smootherstep(this.here, 0, 1);
     root.scale.setScalar(Math.max(0.001, size));
+    // Phones and slower machines redraw the shadow every other frame.
+    this.odd = !this.odd;
+    this.renderer.shadowMap.autoUpdate = this.still || !this.running || (!small && !this.pace.slow);
+    this.renderer.shadowMap.needsUpdate = this.odd;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Mist and flames are sized in real pixels. */
+  private fit() {
+    lens.value = this.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
   }
 
   private resize() {
     const { clientWidth: w, clientHeight: h } = this.host;
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
-    lens.value = this.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
+    this.fit();
     this.camera.aspect = w / h;
     if (this.act) {
       const { y, r, pitch = 0.12 } = this.act.view;

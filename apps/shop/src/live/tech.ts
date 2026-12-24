@@ -137,7 +137,7 @@ export function watch(): Act {
   let shown = -1;
   const face = (t: number) => {
     const wake = ramp(t, 2.3, 2.8) * (1 - ramp(t, 8, 8.6));
-    const tick = wake > 0 ? Math.round(t * 20) : -2;
+    const tick = wake > 0 ? Math.round(t * 15) : -2;
     if (tick === shown) return;
     shown = tick;
     ctx.fillStyle = "#050507";

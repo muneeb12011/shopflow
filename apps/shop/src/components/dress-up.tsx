@@ -3,12 +3,14 @@ import { AnimatePresence, motion, useInView } from "framer-motion";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { wearableOf } from "@/fitting/wardrobe";
+import { useCalm } from "@/hooks/use-calm";
 import { formatCurrency } from "@/lib/format";
 import { prefersStill } from "@/lib/motion";
 import { FlowText } from "./flow-text";
 import { Photo } from "./photo";
 
-const FittingStage = lazy(() => import("@/fitting/fitting-stage"));
+const loadFittingStage = () => import("@/fitting/fitting-stage");
+const FittingStage = lazy(loadFittingStage);
 
 /** The figure works through the clothes by itself, and the room changes colour to match. */
 export function DressUp({ products, title }: { products: Product[]; title: string }) {
@@ -27,7 +29,7 @@ export function DressUp({ products, title }: { products: Product[]; title: strin
       .map(({ p }) => p);
   }, [products]);
   const section = useRef<HTMLElement>(null);
-  const near = useInView(section, { once: true, margin: "60% 0px" });
+  const near = useCalm(section, loadFittingStage);
   const visible = useInView(section, { amount: 0.4 });
   const [at, setAt] = useState(0);
   const [flat, setFlat] = useState(false);

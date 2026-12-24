@@ -106,6 +106,7 @@ export function mat(): Act {
   const holder = group(root, [-L / 2, 0.013, 0]);
   holder.rotation.y = Math.PI / 2;
   holder.add(strip.mesh);
+  let was = "";
   return {
     root, length: 8, rest: 2.2, view: { y: 0.16, r: 1.36, yaw: -0.5, pitch: 0.42 },
     play(t) {
@@ -115,7 +116,8 @@ export function mat(): Act {
       const core = 0.03;
       const R = Math.sqrt((left * pitch) / Math.PI + core * core);
       const tail = bump(t, 2.9, 3.7) * 0.07;
-      strip.bend((s) => {
+      const now = `${flat.toFixed(5)} ${tail.toFixed(5)}`;
+      if (now !== was) strip.bend((s) => {
         const d = s * L;
         if (d <= flat) return [Math.max(0, tail * ramp(d, L - 0.5, L)), d];
         const e = d - flat;
@@ -123,6 +125,7 @@ export function mat(): Act {
         const a = ((Math.PI * 2) / pitch) * (R - r);
         return [R - r * Math.cos(a), flat + r * Math.sin(a)];
       });
+      was = now;
       // The roll is centred when rolled up, and so is the mat when it is flat.
       holder.position.x = -flat / 2 - R * 0.2;
     },
@@ -316,10 +319,19 @@ export function tent(): Act {
   };
   const sides = [0, 1, 2, 3].flatMap((k) => [canvas, lower].map((material, part) => {
     // The side with the door is cut finer.
-    const n = k ? 20 : 60;
+    const n = k ? 14 : 48;
     const w = n;
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array((n + 1) * (w + 1) * 3), 3));
+    // Where each point sits on the pitched tent, how high it goes and how far the cloth sags there.
+    const rest = new Float32Array((n + 1) * (w + 1) * 4);
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= w; j++) {
+      const [s, x] = [i / n, j / w];
+      edge(k, s, 1, p);
+      edge((k + 1) % 4, s, 1, q);
+      p.lerp(q, x);
+      rest.set([p.x, p.y - 0.02, p.z, Math.sin(x * Math.PI) * Math.sin(s * Math.PI) * 0.055], (i * (w + 1) + j) * 4);
+    }
     const index: number[] = [];
     for (let i = 0; i < n; i++) for (let j = 0; j < w; j++) {
       const low = i < n / 5 ? 1 : 0;
@@ -330,7 +342,7 @@ export function tent(): Act {
     g.setIndex(index);
     const mesh = put(root, g, material);
     mesh.frustumCulled = false;
-    return { g, k, n, w };
+    return { g, k, rest, wide: w + 1 };
   }));
   const flap = new THREE.PlaneGeometry(1, 1, 24, 20);
   put(root, flap, paint("#ffb257", { roughness: 0.75, side: THREE.DoubleSide })).frustumCulled = false;
@@ -358,6 +370,8 @@ export function tent(): Act {
     const rope = put(root, pipe([[x * half * 0.78, 0.42, z * half * 0.78], [x * 1.13, 0.05, z * 1.13]], 0.005, 8), paint("#fff3d6"));
     return { peg, rope };
   });
+  let lastUp = -1;
+  let lastDoor = "";
   const lamp = new Specks(3, "#ffb45a", true);
   root.add(lamp.points);
   return {
@@ -370,20 +384,28 @@ export function tent(): Act {
         const count = pole.geometry.index!.count;
         pole.geometry.setDrawRange(0, Math.floor((count * clamp(grow * 1.4 - i * 0.4, 0, 1)) / 72) * 72);
       });
-      for (const { g, k, n, w } of sides) {
+      const moved = Math.abs(up - lastUp) > 0.0004;
+      for (const { g, k, rest, wide } of sides) {
         const at = g.getAttribute("position") as THREE.BufferAttribute;
-        for (let i = 0; i <= n; i++) for (let j = 0; j <= w; j++) {
-          point(k, i / n, j / w, up, p2);
-          const flutter = Math.sin(t * 6 + (i / n) * 17 + (j / w) * 11 + k) * 0.004 * Math.sin((i / n) * Math.PI);
-          at.setXYZ(i * (w + 1) + j, p2.x * (1 + flutter), p2.y, p2.z * (1 + flutter));
+        const out = at.array as Float32Array;
+        for (let v = 0, r = 0, o = 0; r < rest.length; v++, r += 4, o += 3) {
+          const sag = rest[r + 3] * (3 - 2 * up);
+          const flutter = Math.sin(t * 6 + (Math.floor(v / wide) / wide) * 17 + ((v % wide) / wide) * 11 + k) * 0.06 * rest[r + 3];
+          const share = (1 - sag) * (1 + flutter);
+          out[o] = rest[r] * share;
+          out[o + 1] = 0.02 + (rest[r + 1] - sag * 0.2) * up;
+          out[o + 2] = rest[r + 2] * share;
         }
         at.needsUpdate = true;
-        g.computeVertexNormals();
+        // The breeze is too small to change how light falls on the cloth.
+        if (moved) g.computeVertexNormals();
       }
+      lastUp = up;
       trim.visible = Math.abs(up - 1) < 0.02;
       const open = ramp(t, 4, 5.3) * (1 - ramp(t, 7.7, 8.5));
       const at = flap.getAttribute("position") as THREE.BufferAttribute;
-      for (let j = 0; j <= 20; j++) for (let i = 0; i <= 24; i++) {
+      const door = `${up.toFixed(4)} ${open.toFixed(4)}`;
+      if (door !== lastDoor) for (let j = 0; j <= 20; j++) for (let i = 0; i <= 24; i++) {
         const s = (1 - j / 20) * 0.62;
         const wide = 0.26 * Math.sqrt(Math.max(0, 1 - (s / 0.64) ** 2.4));
         const u = i / 24;
@@ -391,8 +413,11 @@ export function tent(): Act {
         const fold = open * Math.sin(u * 26) * 0.02;
         at.setXYZ(j * 25 + i, p2.x, p2.y, p2.z * 1.006 + 0.004 + fold);
       }
-      at.needsUpdate = true;
-      flap.computeVertexNormals();
+      if (door !== lastDoor) {
+        at.needsUpdate = true;
+        flap.computeVertexNormals();
+      }
+      lastDoor = door;
       pegs.forEach(({ peg, rope }, i) => {
         const at = pop(t, 2.6 + i * 0.2, 0.6) * (1 - down);
         peg.position.y = (1 - at) * 0.4;

@@ -2,6 +2,7 @@ import type { Category, Product } from "@shopflow/api-client";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { Link, useLocation } from "wouter";
+import { Pace } from "@/lib/pace";
 import { formatCurrency } from "@/lib/format";
 import { prefersStill } from "@/lib/motion";
 import { photoUrl } from "@/lib/photo";
@@ -82,7 +83,7 @@ const fragmentShader = /* glsl */ `
     vec3 n = normalize(vN);
     float side = dot(n, vV);
     bool front = side > 0.0;
-    vec3 photo = mix(back, texture2D(map, vUv).rgb, ready);
+    vec3 photo = mix(back, texture2D(map, vec2(vUv.x, 1. - vUv.y)).rgb, ready);
     vec3 base = front ? photo : back;
     float facingAmount = abs(side);
     float shade = mix(0.62, 1.0, smoothstep(0.0, 0.75, facingAmount));
@@ -148,8 +149,22 @@ export default function ProductRibbon({ products, track, categories, catalogue, 
     blank.needsUpdate = true;
     const textures = new Map<number, THREE.Texture>();
     const materials: THREE.ShaderMaterial[] = [];
-    const loader = new THREE.TextureLoader();
-    loader.setCrossOrigin("anonymous");
+    // Photos are unpacked off the main thread where the browser can, and handed to
+    // the graphics card one per frame, so none of it interrupts the ride.
+    const fetchPhoto = async (url: string) => {
+      if (typeof createImageBitmap === "undefined") {
+        const texture = await new THREE.TextureLoader().setCrossOrigin("anonymous").loadAsync(url);
+        texture.flipY = false;
+        return texture;
+      }
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Photo ${response.status}`);
+      const texture = new THREE.Texture(await createImageBitmap(await response.blob()));
+      texture.flipY = false;
+      texture.needsUpdate = true;
+      return texture;
+    };
+    const arrived: { product: Product; texture: THREE.Texture }[] = [];
 
     const uv = new Float32Array((SEG + 1) * (ROWS + 1) * 2);
     const index: number[] = [];
@@ -215,17 +230,23 @@ export default function ProductRibbon({ products, track, categories, catalogue, 
     const load = (product: Product) => {
       if (loading.has(product.id)) return;
       loading.add(product.id);
-      loader.load(photoUrl(product.imageUrl, 448, 400), (texture) => {
+      fetchPhoto(photoUrl(product.imageUrl, 448, 400)).then((texture) => {
         if (disposed) return texture.dispose();
-        texture.colorSpace = THREE.NoColorSpace;
-        texture.anisotropy = 4;
-        renderer.initTexture(texture);
-        textures.set(product.id, texture);
-        for (const p of [...panels, ...coil]) {
-          if (p.product.id === product.id) p.mesh.material.uniforms.map.value = texture;
-        }
+        arrived.push({ product, texture });
         if (still) draw(0);
-      });
+      }, () => loading.delete(product.id));
+    };
+    const hang = () => {
+      const next = arrived.shift();
+      if (!next) return;
+      const { product, texture } = next;
+      texture.colorSpace = THREE.NoColorSpace;
+      texture.anisotropy = 4;
+      renderer.initTexture(texture);
+      textures.set(product.id, texture);
+      for (const p of [...panels, ...coil]) {
+        if (p.product.id === product.id) p.mesh.material.uniforms.map.value = texture;
+      }
     };
     panels.forEach((p) => load(p.product));
     // Fetch the coil's photos while the visitor is still at the top, not mid-flight.
@@ -296,6 +317,10 @@ export default function ProductRibbon({ products, track, categories, catalogue, 
     };
 
     /** Scroll position to camera: through the loop first, then down the coil. */
+    const parts = ([[".hero-up", -60], [".hero-down", 90]] as const).flatMap(([name, far]) => {
+      const part = track?.current?.querySelector<HTMLElement>(name);
+      return part ? [[part, far] as const] : [];
+    });
     const ride = (delta: number) => {
       const box = track!.current!.getBoundingClientRect();
       const goal = THREE.MathUtils.clamp(-box.top / Math.max(1, box.height - innerHeight), 0, 1);
@@ -375,13 +400,17 @@ export default function ProductRibbon({ products, track, categories, catalogue, 
         word.style.opacity = alpha.toFixed(3);
         axis(TUNNEL_START - i * WORLD_DEPTH - WORD_DEPTH, centre);
         spot.set(centre.x, centre.y, TUNNEL_START - i * WORLD_DEPTH - WORD_DEPTH).project(camera);
-        word.style.transform = `translate(${((spot.x * w) / 2).toFixed(1)}px, ${((-spot.y * h) / 2).toFixed(1)}px) translate(-50%,-50%) scale(${(size / 100).toFixed(4)})`;
-        // A new width means new layout, so it changes in steps too small to see.
-        const stretch = `${Math.round(THREE.MathUtils.clamp(150 - gap * 11, 60, 125) / 2) * 2}%`;
+        // A new cut of the letters means new layout, so that happens in steps and the scale fills in between.
+        const wide = THREE.MathUtils.clamp(150 - gap * 11, 60, 125);
+        const cut = Math.round(wide / 10) * 10;
+        word.style.transform = `translate(${((spot.x * w) / 2).toFixed(1)}px, ${((-spot.y * h) / 2).toFixed(1)}px) translate(-50%,-50%) scale(${((size / 100) * (wide / cut)).toFixed(4)}, ${(size / 100).toFixed(4)})`;
+        const stretch = `${cut}%`;
         if (stretches[i] !== stretch) word.style.fontStretch = stretches[i] = stretch;
       });
-      // Setting a root variable restyles the whole page, so only while it is really changing.
-      if (dive !== dived) root.style.setProperty("--dive", dive.toFixed(4));
+      // Moved directly: a variable on the root would restyle the whole page every frame.
+      if (dive !== dived) {
+        for (const [part, far] of parts) part.style.translate = `0 ${(dive * far).toFixed(3)}svh`;
+      }
       dived = dive;
     };
 
@@ -397,6 +426,7 @@ export default function ProductRibbon({ products, track, categories, catalogue, 
     let last = 0;
     let time = 0;
     const draw = (delta: number) => {
+      hang();
       time += delta;
       const rest = 0.42;
       velocity += (rest - velocity) * Math.min(1, delta * (dragging ? 9 : 1.7));
@@ -409,14 +439,17 @@ export default function ProductRibbon({ products, track, categories, catalogue, 
       renderer.render(scene, camera);
     };
 
+    const pace = new Pace(renderer);
     let frame = 0;
     let running = false;
     let sincePick = 0;
     const loop = (now: number) => {
       if (!running) return;
       frame = requestAnimationFrame(loop);
-      const delta = Math.min(0.05, (now - last) / 1000 || 0);
+      const passed = (now - last) / 1000 || 0;
+      const delta = Math.min(0.05, passed);
       last = now;
+      pace.tick(passed);
       draw(delta);
       if (pointer.x <= 1 && !dragging && ++sincePick > 5) {
         sincePick = 0;
@@ -524,7 +557,7 @@ export default function ProductRibbon({ products, track, categories, catalogue, 
       window.removeEventListener("scroll", onScroll);
       clearTimeout(early);
       clearNav();
-      root.style.removeProperty("--dive");
+      for (const [part] of parts) part.style.translate = "";
       [...panels, ...coil].forEach((q) => q.mesh.geometry.dispose());
       materials.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
@@ -568,7 +601,7 @@ export default function ProductRibbon({ products, track, categories, catalogue, 
               ref={(node: HTMLAnchorElement | null) => { words.current[i] = node; }}
               href={`/products?category=${c.slug}`}
               onFocus={(e) => e.currentTarget.matches(":focus-visible") && flyTo(i)}
-              className="ribbon absolute left-1/2 top-1/2 whitespace-nowrap font-display text-[100px] font-black! leading-none tracking-tight opacity-0 [contain:layout_style] [--notch:.35em]! [padding:.16em_.7em_.2em_.35em]! [transition:none]!"
+              className="ribbon absolute left-1/2 top-1/2 whitespace-nowrap font-display text-[100px] font-black! leading-none tracking-tight opacity-0 [contain:layout_style] will-change-transform [--notch:.35em]! [padding:.16em_.7em_.2em_.35em]! [transition:none]!"
               style={{ background: worldOf(c.name).bg, color: worldOf(c.name).fg, outlineColor: worldOf(c.name).fg }}
             >
               {c.name}

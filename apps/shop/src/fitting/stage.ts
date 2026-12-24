@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { gesture, routineFor, type Kind } from "./dressing";
 import { Figure, poses, type Hands, type Pose } from "./figure";
 import { Garment, Trousers } from "./garment";
+import { Pace } from "@/lib/pace";
 import { release, studio } from "@/lib/studio";
 import type { Wearable } from "./wardrobe";
 
@@ -63,6 +64,7 @@ export class Stage {
   private turning = 0;
   private held = false;
   private sized = false;
+  private sharp: Pace;
   private blot: THREE.Texture;
   private watch: IntersectionObserver;
   private resizer: ResizeObserver;
@@ -70,6 +72,7 @@ export class Stage {
   constructor(private host: HTMLElement, private still: boolean) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 1.75));
+    this.sharp = new Pace(this.renderer);
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true;
@@ -246,7 +249,9 @@ export class Stage {
     const loop = (now: number) => {
       if (!this.running) return;
       this.frame = requestAnimationFrame(loop);
-      const delta = Math.min(0.045, (now - this.last) / 1000);
+      const passed = (now - this.last) / 1000;
+      const delta = Math.min(0.045, passed);
+      this.sharp.tick(passed);
       this.last = now;
       this.tick(delta);
       this.render();
@@ -426,7 +431,7 @@ export class Stage {
   private render() {
     // On phones the shadow is redrawn every other frame.
     this.odd = !this.odd;
-    this.renderer.shadowMap.autoUpdate = !small || this.still;
+    this.renderer.shadowMap.autoUpdate = (!small && !this.sharp.slow) || this.still;
     this.renderer.shadowMap.needsUpdate = this.odd;
     this.trousers.update();
     for (const garment of this.dressed()) garment.publish();
