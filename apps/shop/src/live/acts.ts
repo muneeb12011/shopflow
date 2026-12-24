@@ -1,5 +1,6 @@
 import { lipDuo, lotion, oil, perfume, roller, shampoo } from "./beauty";
 import type { LiveName } from "./catalogue";
+import { chinos, dress, gown, sneakers } from "./clothes";
 import { armchair, bookcase, dining, sofa, table } from "./furniture";
 import { bed, candles, gallery, plant } from "./home";
 import type { Act } from "./kit";
@@ -12,4 +13,5 @@ export const acts: Record<LiveName, () => Act> = {
   plant, candles, gallery, bed,
   dining, sofa, table, armchair, bookcase,
   slamBall, mat, dumbbells, helmet, tent,
+  dress, gown, chinos, sneakers,
 };

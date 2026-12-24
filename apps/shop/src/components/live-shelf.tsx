@@ -31,7 +31,7 @@ export function LiveShelf({ products, title }: { products: Product[]; title: str
   const product = turns[at % turns.length];
   const live = product && liveOf(product);
   if (!product || !live) return null;
-  const world = worldOf(product.category);
+  const world = live.room ? { bg: live.room, fg: live.ink! } : worldOf(product.category);
   const next = () => setAt((n) => (n + 1) % turns.length);
 
   return (

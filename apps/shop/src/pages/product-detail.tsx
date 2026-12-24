@@ -73,6 +73,7 @@ function Detail({ product, related }: { product: Product; related: Product[] }) 
   const { add, isPending } = useAddToBag();
   const saved = useSaved();
   const world = worldOf(product.category);
+  const stage = active < 0 && live?.room ? { bg: live.room, fg: live.ink! } : world;
   const images = [...new Set([product.imageUrl, ...product.images])];
   const discount = discountPercent(product.price, product.originalPrice);
   const isSaved = saved.has(product.id);
@@ -80,11 +81,11 @@ function Detail({ product, related }: { product: Product; related: Product[] }) 
   return (
     <Layout title={product.name}>
       <div className="grid md:grid-cols-2">
-        <div ref={photo} className="relative md:sticky md:top-16 md:h-[calc(100svh-4rem)]" style={{ background: world.bg }}>
+        <div ref={photo} className="relative md:sticky md:top-16 md:h-[calc(100svh-4rem)]" style={{ background: stage.bg }}>
           <div className="relative aspect-square h-full w-full md:aspect-auto">
             <Suspense fallback={<div className="absolute inset-[9%]" style={{ viewTransitionName: "product-photo" }}><Photo src={images[Math.max(0, active)]} alt={product.name} category={product.category} unroll={false} priority className="h-full w-full" /></div>}>
               {active < 0 && live ? (
-                <LiveProduct name={live.name} room={world.bg} ink={world.fg} label={`${product.name}: ${live.does}`} onUnsupported={() => { setNoLive(true); setActive(0); }} />
+                <LiveProduct name={live.name} room={stage.bg} ink={stage.fg} label={`${product.name}: ${live.does}`} onUnsupported={() => { setNoLive(true); setActive(0); }} />
               ) : (
                 <ClothPhoto key={active} src={images[active]} alt={product.name} category={product.category} back={world.fg} />
               )}
@@ -93,7 +94,7 @@ function Detail({ product, related }: { product: Product; related: Product[] }) 
           {(images.length > 1 || moving) && (
             <div className="absolute bottom-0 left-0 flex">
               {moving && (
-                <button type="button" onClick={() => setActive(-1)} aria-pressed={active < 0} className={`grid h-14 w-14 place-items-center font-display text-base md:h-20 md:w-20 md:text-lg font-black ${active < 0 ? "" : "opacity-70 hover:opacity-100"}`} style={{ background: world.fg, color: world.bg }}>Live</button>
+                <button type="button" onClick={() => setActive(-1)} aria-pressed={active < 0} className={`grid h-14 w-14 place-items-center font-display text-base md:h-20 md:w-20 md:text-lg font-black ${active < 0 ? "" : "opacity-70 hover:opacity-100"}`} style={{ background: stage.fg, color: stage.bg }}>Live</button>
               )}
               {images.map((src, i) => (
                 <button key={src} type="button" onClick={() => setActive(i)} aria-label={`Photo ${i + 1}`} aria-pressed={i === active} className={i === active ? "" : "opacity-70 hover:opacity-100"}>

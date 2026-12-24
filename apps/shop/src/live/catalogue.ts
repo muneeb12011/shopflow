@@ -5,10 +5,11 @@ export type LiveName =
   | "headphones" | "earbuds" | "watch" | "keyboard" | "laptop" | "television"
   | "plant" | "candles" | "gallery" | "bed"
   | "dining" | "sofa" | "table" | "armchair" | "bookcase"
-  | "slamBall" | "mat" | "dumbbells" | "helmet" | "tent";
+  | "slamBall" | "mat" | "dumbbells" | "helmet" | "tent"
+  | "dress" | "gown" | "chinos" | "sneakers";
 
-/** Products that come to life, and what they do. */
-const live: Record<string, [name: LiveName, does: string]> = {
+/** Products that come to life, what they do, and their own room where the category's colour would swallow them. */
+const live: Record<string, [name: LiveName, does: string, room?: string, ink?: string]> = {
   "Red Lip Duo": ["lipDuo", "Twist up, paint a stroke"],
   "Floral Eau de Parfum": ["perfume", "Two sprays and a few petals"],
   "Rose Quartz Face Roller": ["roller", "Big stone, then the little one"],
@@ -35,9 +36,13 @@ const live: Record<string, [name: LiveName, does: string]> = {
   "Dumbbells Set 20kg": ["dumbbells", "Curl, curl, clank"],
   "Cycling Helmet": ["helmet", "Feel the air go through"],
   "Camping Tent 4-Person": ["tent", "Pitch it before dark"],
+  "Floral Summer Dress": ["dress", "Belt on, then twirl", "#f6b71c", "#3a0518"],
+  "Red Evening Gown": ["gown", "Rises, turns, takes the room", "#f9a6c3", "#3a0518"],
+  "Slim Fit Chinos": ["chinos", "Off for a walk without you", "#1f45d8", "#ffffff"],
+  "Retro Running Sneakers": ["sneakers", "Laces tied, off they go", "#0b6b4a", "#ffffff"],
 };
 
 export const liveOf = (product: Pick<Product, "name">) => {
   const found = live[product.name];
-  return found && { name: found[0], does: found[1] };
+  return found && { name: found[0], does: found[1], room: found[2], ink: found[3] };
 };
